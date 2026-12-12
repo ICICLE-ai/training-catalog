@@ -1,0 +1,103 @@
+name: Release tag
+
+# Marks a site release: an annotated git tag vYYYY.MM.N on a commit in main, plus a
+# GitHub Release with auto-generated notes (PRs merged since the previous tag).
+# It does not deploy anything; deploys still happen on every merge to main.
+#
+# Two ways to use it:
+#   1. Actions tab -> "Release tag" -> Run workflow -> enter e.g. v2026.12.0
+#      (tags the current tip of main, then creates the Release).
+#   2. Push a tag yourself: git tag -a v2026.12.0 -m "..." && git push origin v2026.12.0
+#      (this workflow then only creates the Release).
+#
+# Version format: vYYYY.MM.N — YYYY.MM is the ICICLE release month, N starts at 0
+# and goes up for later fixes in the same month (v2026.12.1, ...).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag, e.g. v2026.12.0 (format vYYYY.MM.N)'
+        required: true
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write # create the tag and the GitHub Release
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags, to check ancestry and build notes
+
+      - name: Resolve and validate the tag
+        id: tag
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          PUSHED_TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            TAG="$INPUT_VERSION"
+          else
+            TAG="$PUSHED_TAG"
+          fi
+          if ! [[ "$TAG" =~ ^v20[0-9]{2}\.(0[1-9]|1[0-2])\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a valid release tag. Use vYYYY.MM.N, e.g. v2026.12.0"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create the tag on main (manual run only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists. Pick the next number (e.g. bump N)."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          SHA="$(git rev-parse origin/main)"
+          git tag -a "$TAG" "$SHA" -m "Training Catalog release $TAG"
+          git push origin "refs/tags/$TAG"
+          echo "Tagged $SHA as $TAG"
+
+      - name: Check the tagged commit is on main
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$TAG^{commit}" origin/main; then
+            echo "::error::$TAG does not point to a commit on main. Release tags must mark something that was deployed."
+            exit 1
+          fi
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "Training Catalog $TAG" \
+            --generate-notes
+          echo "Created release $TAG. Paste the ICICLE release notes into its description if you want them there."

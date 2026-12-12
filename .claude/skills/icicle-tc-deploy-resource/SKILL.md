@@ -115,8 +115,9 @@ The parser preserves both conventions and inserts at the right alphabetical slot
    error.)
 
 8. **Report** the entry added/updated and confirm the clean build. Do not commit,
-   push, or deploy unless the user explicitly asks — pushing to `main`
-   triggers the live GitHub Pages deploy.
+   push, or deploy unless the user explicitly asks — changes reach `main`
+   only through a merged PR (protected branch), and that merge triggers the live
+   GitHub Pages deploy.
 
 ## Parser reference (subcommands)
 

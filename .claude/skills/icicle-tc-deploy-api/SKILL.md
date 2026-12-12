@@ -250,7 +250,8 @@ Re-run `npm run build` after each fix.
 
 List the API folder(s) created under `api-docs/`, the config keys added, and confirm
 the clean build. Do not commit, push, or deploy unless the user explicitly asks —
-pushing to `main` triggers the GitHub Pages deploy workflow.
+changes reach `main` only through a merged PR (protected branch), and that merge
+triggers the GitHub Pages deploy workflow.
 
 **Component docs cross-link.** The `icicle-tc-deploy-doc` skill adds a "see the API
 documentation" link to a component's main doc when `api-docs/<Component>/` exists. So

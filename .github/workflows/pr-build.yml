@@ -1,0 +1,52 @@
+name: PR build check
+
+# Builds the site for every pull request into main, so a change that breaks the
+# build (e.g. an MDX compile error in a generated doc) is caught before merge.
+# Build only: nothing is deployed and no secrets are used.
+# Runs on every PR (no path filter) so it can be a required status check in the
+# protect-main ruleset without leaving PRs stuck on "Expected — waiting".
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18 # keep in step with deploy.yml
+          cache: 'npm'
+          cache-dependency-path: my-website/package-lock.json
+
+      - name: Install dependencies
+        working-directory: my-website
+        run: npm install
+
+      - name: Build Docusaurus site
+        working-directory: my-website
+        env:
+          NODE_ENV: production
+          # Placeholders: the umami plugin needs these to be set, a build check
+          # doesn't need the real analytics secrets.
+          UMAMI_WEBSITE_ID: pr-build-check
+          UMAMI_ANALYTICS_DOMAIN: example.com
+          UMAMI_DATA_HOST_URL: https://example.com
+        run: npm run build

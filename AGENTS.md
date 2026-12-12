@@ -22,6 +22,8 @@ ICICLE. The deployed site lives at `https://ICICLE-ai.github.io/training-catalog
 | `my-website/Education/`, `workshops/`, `other_resources/`, `sample_docs/` | Additional content-docs plugin roots |
 | `.claude/skills/` | Project-local skills (auto-discovered by Claude in this repo) — all six live here |
 | `.github/workflows/deploy.yml` | CI: builds and deploys to GitHub Pages on push to `main` (or a manual run) |
+| `.github/workflows/pr-build.yml` | CI: builds the site on every PR into `main` (no deploy); the required check that keeps `main` buildable |
+| `.github/workflows/release.yml` | Release tags: run it by hand with `vYYYY.MM.N` (or push such a tag) to tag a commit on `main` and publish a GitHub Release |
 
 ## Tooling & commands
 
@@ -202,6 +204,13 @@ release a doc was generated for. Don't invent tags — ask the user if unclear.
   **`Component Catalog YAML File`** (a GitHub link to the component's
   `component-info.yaml`, → the `icicle-release` catalog step). Rows missing a given
   column are skipped by that step.
-- **Do not commit, push, or deploy unless the user explicitly asks.** A push to
+- **Do not commit, push, or deploy unless the user explicitly asks.** A merge to
   `main` triggers the live GitHub Pages deploy; a push to the external
   CI-Components-Catalog `dev` branch changes the live component catalog.
+- **`main` is protected** (ruleset `protect-main`): changes land through a pull
+  request, never a direct push. Work on a branch, push it, and let the user open
+  and merge the PR. `docusaurus-demo` is a locked, read-only archive — never push to it.
+- **Release tags** mark a deployed release: `vYYYY.MM.N` (ICICLE release month, `N`
+  from 0 for later fixes that month), created only after the release PR is merged
+  and deployed, and only when the user asks — via the `release.yml` workflow. These
+  git tags are separate from the `Release <YYYY-MM>` doc tags.
