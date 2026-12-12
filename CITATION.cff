@@ -1,0 +1,71 @@
+cff-version: 1.2.0
+message: "If you use the ICICLE AI Training Catalog, please cite the paper below."
+title: "ICICLE AI Institute Training Catalog"
+type: software
+abstract: >-
+  The ICICLE AI Institute Training Catalog collects the documentation of every
+  ICICLE component in one place: component docs, API references, education
+  material and workshops. Pages are generated from each component's GitHub
+  README, tagged by research thrust and release, and published to GitHub Pages
+  with GitHub Actions.
+authors:
+  - family-names: Vyas
+    given-names: Amit
+  - family-names: Guzman
+    given-names: Carlos
+  - family-names: Savardekar
+    given-names: Neelima
+  - family-names: Thomas
+    given-names: Mary
+  - family-names: Miller
+    given-names: Michelle
+  - family-names: Morales
+    given-names: Alfonzo
+  - family-names: Stubbs
+    given-names: Joe
+  - family-names: Garcia
+    given-names: Christian
+  - family-names: Plale
+    given-names: Beth
+license: GPL-3.0
+repository-code: "https://github.com/ICICLE-ai/training-catalog"
+url: "https://icicle-ai.github.io/training-catalog/"
+keywords:
+  - documentation
+  - Diátaxis
+  - Docusaurus
+  - GitHub Pages
+  - AI4CI
+  - CI4AI
+preferred-citation:
+  type: article
+  title: "A Documentation Catalog for the AI Ecosystem: Design of the ICICLE AI Training Catalog"
+  authors:
+    - family-names: Vyas
+      given-names: Amit
+    - family-names: Guzman
+      given-names: Carlos
+    - family-names: Savardekar
+      given-names: Neelima
+    - family-names: Thomas
+      given-names: Mary
+    - family-names: Miller
+      given-names: Michelle
+    - family-names: Morales
+      given-names: Alfonzo
+    - family-names: Stubbs
+      given-names: Joe
+    - family-names: Garcia
+      given-names: Christian
+    - family-names: Plale
+      given-names: Beth
+  journal: "Journal of Computational Science Education"
+  issn: "2153-4136"
+  volume: 17
+  issue: 2
+  start: 39
+  end: 45
+  year: 2026
+  month: 11
+  doi: "10.22369/issn.2153-4136/17/2/7"
+  url: "https://doi.org/10.22369/issn.2153-4136/17/2/7"

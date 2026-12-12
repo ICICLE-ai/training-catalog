@@ -9,8 +9,9 @@
 [![Docusaurus](https://img.shields.io/badge/Docusaurus-3.8-3ECC5F?logo=docusaurus&logoColor=white)](https://docusaurus.io)
 [![Site](https://img.shields.io/badge/site-live-0A7BBB?logo=githubpages&logoColor=white)](https://icicle-ai.github.io/training-catalog/)
 [![AGENTS.md](https://img.shields.io/badge/agents-AGENTS.md-black)](AGENTS.md)
+[![DOI](https://img.shields.io/badge/DOI-10.22369%2Fissn.2153--4136%2F17%2F2%2F7-blue)](https://doi.org/10.22369/issn.2153-4136/17/2/7)
 
-[**Live site**](https://icicle-ai.github.io/training-catalog/) · [Tutorials](#tutorials) · [How-To Guides](#how-to-guides) · [Explanation](#explanation) · [Build your own with DocGen](#create-a-similar-documentation-catalog)
+[**Live site**](https://icicle-ai.github.io/training-catalog/) · [Tutorials](#tutorials) · [How-To Guides](#how-to-guides) · [Explanation](#explanation) · [Build your own with DocGen](#create-a-similar-documentation-catalog) · [Citation](#citation)
 
 </div>
 
@@ -34,6 +35,31 @@ Licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
 - [Docusaurus](https://docusaurus.io/) and the [Diátaxis](https://diataxis.fr/) documentation framework
 - [AGENTS.md](AGENTS.md): repo guide and skills for AI coding agents
 - [RELEASE_PROCESS.md](RELEASE_PROCESS.md): how an ICICLE release flows into the catalog
+
+### Citation
+
+The design of this catalog is described in the paper below. If you use the Training Catalog, please cite it (also available from GitHub's **Cite this repository** button, via [`CITATION.cff`](CITATION.cff)):
+
+> Amit Vyas, Carlos Guzman, Neelima Savardekar, Mary Thomas, Michelle Miller, Alfonzo Morales, Joe Stubbs, Christian Garcia, and Beth Plale. 2026. **A Documentation Catalog for the AI Ecosystem: Design of the ICICLE AI Training Catalog.** *Journal of Computational Science Education* 17, 2 (November 2026), 39–45. [https://doi.org/10.22369/issn.2153-4136/17/2/7](https://doi.org/10.22369/issn.2153-4136/17/2/7)
+
+<details>
+<summary><b>BibTeX</b></summary>
+
+```bibtex
+@article{vyas2026documentation,
+  title   = {A Documentation Catalog for the {AI} Ecosystem: Design of the {ICICLE} {AI} Training Catalog},
+  author  = {Vyas, Amit and Guzman, Carlos and Savardekar, Neelima and Thomas, Mary and Miller, Michelle and Morales, Alfonzo and Stubbs, Joe and Garcia, Christian and Plale, Beth},
+  journal = {Journal of Computational Science Education},
+  volume  = {17},
+  number  = {2},
+  pages   = {39--45},
+  year    = {2026},
+  month   = nov,
+  doi     = {10.22369/issn.2153-4136/17/2/7}
+}
+```
+
+</details>
 
 ## Acknowledgements
 
