@@ -308,8 +308,9 @@ OpenAPI spec also changed, also run `icicle-tc-deploy-api` for it.
    Re-run `npm run build` after each fix. Done when it exits 0 with no errors.
 
 7. **Report** the component(s) added/updated and confirm the clean build. Do not
-   commit, push, or deploy unless the user explicitly asks — pushing to
-   `main` triggers the GitHub Pages deploy workflow.
+   commit, push, or deploy unless the user explicitly asks — changes reach
+   `main` only through a merged PR (protected branch), and that merge triggers the
+   GitHub Pages deploy workflow.
 
 ## Parser reference (flags)
 

@@ -73,7 +73,11 @@ npm run serve
 
 1. Create a branch from `main`.
 2. Ask your AI agent to run the matching skill from [`.claude/skills/`](.claude/skills/): `icicle-tc-deploy-doc` for docs, `icicle-tc-deploy-api` for OpenAPI docs, `icicle-tc-deploy-resource` for resource links, or `icicle-release` for a full release from the release CSV.
-3. Check that `npm run build` passes, then open a pull request to `main`. Merging it deploys the site automatically.
+3. Check that `npm run build` passes, then open a pull request to `main`. The **PR build check** must pass before it can merge, and merging deploys the site automatically.
+
+## Mark a release
+
+After a release PR is merged and deployed, go to **Actions → Release tag → Run workflow** and enter the version, e.g. `v2026.12.0` (`vYYYY.MM.N`: release month, then `0`, `1`, … for later fixes that month). It tags the tip of `main` and publishes a GitHub Release with the merged PRs listed.
 
 ## Create a similar documentation catalog
 
@@ -90,5 +94,5 @@ component README ──► parser (skills) ──► my-website/docs/ ──► 
 ```
 
 - **Source of truth:** each component's own GitHub README. The catalog never hand-edits component content; re-running the parser refreshes pages and keeps tags additive.
-- **Branches:** `main` is the default branch and the only one that deploys. `docusaurus-demo` is a frozen, read-only copy of the old deploy branch, and the pre-2026-12 `main` is kept at tag `archive/main-2025-09`.
+- **Branches:** `main` is the default, protected branch (changes arrive by pull request) and the only one that deploys. `docusaurus-demo` is a frozen, read-only copy of the old deploy branch, and the pre-2026-12 `main` is kept at tag `archive/main-2025-09`.
 - **For AI crawlers:** every build also publishes `llms.txt` and `llms-full.txt`.
