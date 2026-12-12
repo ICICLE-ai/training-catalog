@@ -1,41 +1,13 @@
-# Website
+# Training Catalog site
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+This folder is the [Docusaurus](https://docusaurus.io/) site for the ICICLE AI Institute Training Catalog. Run all `npm` commands from here.
 
-### Installation
-
-```
-$ yarn
-```
-
-### Local Development
-
-```
-$ yarn start
+```bash
+npm install
+npm run start   # local dev server
+npm run build   # production build (see the root README for the env vars it needs)
 ```
 
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
+**Deploying:** don't deploy by hand. Open a pull request to `main`; merging it runs the GitHub Actions workflow that builds and publishes the site to GitHub Pages.
 
-### Build
-
-```
-$ yarn build
-```
-
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
-
-### Deployment
-
-Using SSH:
-
-```
-$ USE_SSH=true yarn deploy
-```
-
-Not using SSH:
-
-```
-$ GIT_USER=<Your GitHub username> yarn deploy
-```
-
-If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+See the [root README](../README.md) for setup and how-to guides, and [AGENTS.md](../AGENTS.md) for the folder layout and skills.
