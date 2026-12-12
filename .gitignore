@@ -36,7 +36,9 @@ __pycache__/
 
 # OS / editor cruft
 .DS_Store
-.claude/skills/icicle-release/*
+# icicle-release: track the skill, keep local benchmark runs and bytecode out
+.claude/skills/icicle-release/benchmark/
+__pycache__/
 # Claude Code: ignore per-user local settings, but keep shared
 # project config and skills (.claude/settings.json, .claude/skills/) tracked
 .claude/settings.local.json
