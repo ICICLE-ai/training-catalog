@@ -309,7 +309,7 @@ OpenAPI spec also changed, also run `icicle-tc-deploy-api` for it.
 
 7. **Report** the component(s) added/updated and confirm the clean build. Do not
    commit, push, or deploy unless the user explicitly asks — pushing to
-   `docusaurus-demo` triggers the GitHub Pages deploy workflow.
+   `main` triggers the GitHub Pages deploy workflow.
 
 ## Parser reference (flags)
 

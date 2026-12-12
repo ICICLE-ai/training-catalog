@@ -115,7 +115,7 @@ The parser preserves both conventions and inserts at the right alphabetical slot
    error.)
 
 8. **Report** the entry added/updated and confirm the clean build. Do not commit,
-   push, or deploy unless the user explicitly asks — pushing to `docusaurus-demo`
+   push, or deploy unless the user explicitly asks — pushing to `main`
    triggers the live GitHub Pages deploy.
 
 ## Parser reference (subcommands)

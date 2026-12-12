@@ -3,7 +3,8 @@ name: Deploy Docusaurus to GitHub Pages
 on:
   push:
     branches:
-      - docusaurus-demo
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read

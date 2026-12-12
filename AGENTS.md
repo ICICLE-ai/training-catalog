@@ -21,7 +21,7 @@ ICICLE. The deployed site lives at `https://ICICLE-ai.github.io/training-catalog
 | `my-website/docusaurus.config.js` | Site config; plugin instances incl. openapi-docs |
 | `my-website/Education/`, `workshops/`, `other_resources/`, `sample_docs/` | Additional content-docs plugin roots |
 | `.claude/skills/` | Project-local skills (auto-discovered by Claude in this repo) — all six live here |
-| `.github/workflows/deploy.yml` | CI: builds and deploys to GitHub Pages on push to `docusaurus-demo` |
+| `.github/workflows/deploy.yml` | CI: builds and deploys to GitHub Pages on push to `main` (or a manual run) |
 
 ## Tooling & commands
 
@@ -203,5 +203,5 @@ release a doc was generated for. Don't invent tags — ask the user if unclear.
   `component-info.yaml`, → the `icicle-release` catalog step). Rows missing a given
   column are skipped by that step.
 - **Do not commit, push, or deploy unless the user explicitly asks.** A push to
-  `docusaurus-demo` triggers the live GitHub Pages deploy; a push to the external
+  `main` triggers the live GitHub Pages deploy; a push to the external
   CI-Components-Catalog `dev` branch changes the live component catalog.
