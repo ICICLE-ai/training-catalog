@@ -72,6 +72,8 @@ class FakeState:
     def __init__(self):
         self.points: dict[str, dict] = {}
         self.embedded = 0
+        self.requests = 0
+        self.token_limit = 16_384
 
 
 def make_handler(state: FakeState):
@@ -121,7 +123,12 @@ def make_handler(state: FakeState):
                 assert body["input_type"] in ("document", "query")
                 if body["input_type"] == "document":
                     assert len(body["title"]) == len(body["input"])
+                est = sum(len(t) for t in body["input"]) // 3
+                if est > state.token_limit:
+                    return self._send(400, {"error": {"message": f"Request has {est} tokens; the limit is "
+                                                      f"{state.token_limit} (MAX_TOKENS_PER_REQUEST)."}})
                 state.embedded += len(body["input"])
+                state.requests += 1
                 return self._send(200, {"data": [{"index": i, "embedding": [0.1] * body["dimensions"]} for i in range(len(body["input"]))]})
             if u.path.endswith("/embeddings:delete"):
                 if "ids" in body:
@@ -257,6 +264,14 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(self.run_ingest(edited[:1], "--mode", "purge"), 2)
         self.assertEqual(self.run_ingest(edited[:1], "--mode", "purge", "--confirm-purge", "icicle-kb-staging"), 0)
         self.assertEqual(len(self.state.points), 0)
+
+    def test_large_inputs_respect_the_token_limit(self):
+        # 40 long sections: by count they'd go 16 per request and break a small token limit.
+        self.state.token_limit = 4_000
+        body = "\n\n".join(f"## Part {i}\n\n" + ("Widget setup detail sentence number %d. " % i) * 40 for i in range(40))
+        self.assertEqual(self.run_ingest([page("/tc/docs/Widget/", body)]), 0)
+        self.assertGreaterEqual(self.state.embedded, 40)
+        self.assertGreater(self.state.requests, 3)
 
     def test_dry_run_writes_nothing_and_bad_token_fails(self):
         pages = [page("/tc/docs/Widget/", "## Install\n\nRun pip install widget and you are done.")]
