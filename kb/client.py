@@ -87,10 +87,20 @@ def _auth_hint(code: int) -> str:
 
 
 class EmbedClient:
-    def __init__(self, http: Http, dimensions: int, batch_size: int = 16):
+    """Embeds in requests bounded by count AND size.
+
+    The service rejects a request above MAX_TOKENS_PER_REQUEST (16,384 on the ICICLE
+    deployment), and long inputs such as summary chunks reach that with few texts. Requests
+    are packed up to `max_chars` of text (characters run ~3-4 per token, so 36,000 chars is
+    roughly 9-12k tokens, well under the limit). If the service still answers that a
+    request is too large, the batch is halved and retried; one oversized text is an error.
+    """
+
+    def __init__(self, http: Http, dimensions: int, batch_size: int = 16, max_chars: int = 36_000):
         self.http = http
         self.dimensions = dimensions
         self.batch_size = batch_size
+        self.max_chars = max_chars
         self._model: str | None = None
 
     @property
@@ -102,22 +112,42 @@ class EmbedClient:
             self._model = models[0]["id"]
         return self._model
 
+    def _batches(self, texts: list[str], titles: list[str] | None) -> list[range]:
+        """Consecutive index ranges, each within batch_size texts and max_chars characters."""
+        batches: list[range] = []
+        start, size = 0, 0
+        for i, text in enumerate(texts):
+            n = len(text) + (len(titles[i]) if titles else 0) + 32  # + prompt template
+            if i > start and (i - start >= self.batch_size or size + n > self.max_chars):
+                batches.append(range(start, i))
+                start, size = i, 0
+            size += n
+        if start < len(texts):
+            batches.append(range(start, len(texts)))
+        return batches
+
+    def _request(self, texts: list[str], titles: list[str] | None, input_type: str) -> list[list[float]]:
+        body: dict = {"model": self.model, "input": texts, "input_type": input_type, "dimensions": self.dimensions}
+        if titles is not None:
+            body["title"] = titles
+        try:
+            data = self.http.request("POST", "/v2/embeddings", body)["data"]
+        except ApiError as e:
+            too_big = e.status in (400, 413, 422) and "token" in e.body.lower() and "limit" in e.body.lower()
+            if not too_big or len(texts) == 1:
+                raise
+            mid = len(texts) // 2
+            return (self._request(texts[:mid], titles[:mid] if titles else None, input_type)
+                    + self._request(texts[mid:], titles[mid:] if titles else None, input_type))
+        vectors = [d["embedding"] for d in sorted(data, key=lambda d: d["index"])]
+        if len(vectors) != len(texts) or any(len(v) != self.dimensions for v in vectors):
+            raise ApiError(0, f"{self.http.label}/v2/embeddings", f"expected {len(texts)} {self.dimensions}-d vectors")
+        return vectors
+
     def embed(self, texts: list[str], titles: list[str] | None = None, input_type: str = "document") -> list[list[float]]:
         out: list[list[float]] = []
-        for i in range(0, len(texts), self.batch_size):
-            body: dict = {
-                "model": self.model,
-                "input": texts[i:i + self.batch_size],
-                "input_type": input_type,
-                "dimensions": self.dimensions,
-            }
-            if titles is not None:
-                body["title"] = titles[i:i + self.batch_size]
-            data = self.http.request("POST", "/v2/embeddings", body)["data"]
-            vectors = [d["embedding"] for d in sorted(data, key=lambda d: d["index"])]
-            if any(len(v) != self.dimensions for v in vectors):
-                raise ApiError(0, f"{self.http.label}/v2/embeddings", f"expected {self.dimensions}-d vectors")
-            out.extend(vectors)
+        for r in self._batches(texts, titles):
+            out.extend(self._request(texts[r.start:r.stop], titles[r.start:r.stop] if titles else None, input_type))
         return out
 
 
