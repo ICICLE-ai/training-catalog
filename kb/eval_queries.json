@@ -1,0 +1,14 @@
+[
+  {"query": "How do I read HDF5 array data stored in cloud object storage from h5py?", "expect": "ArrayMorph"},
+  {"query": "create and document a model card for my machine learning model", "expect": "Patra AI Cards Toolkit"},
+  {"query": "simulate food access for households and grocery stores", "expect": "FEAST"},
+  {"query": "turn text into embedding vectors with an OpenAI-compatible API", "expect": "ICICLE Embedding Service"},
+  {"query": "store my own embeddings and run hybrid search with reranking", "expect": "ICICLE Vector DB Service"},
+  {"query": "run machine learning on camera trap images at the edge in the field", "expect": "Camera Traps Edge Software"},
+  {"query": "community detection on spatial networks using graph embeddings", "expect": "Region2vec"},
+  {"query": "autonomous drone that follows and films group-living animals", "expect": "Wild Wing"},
+  {"query": "open serverless platform for function-as-a-service research", "expect": "Ilúvatar"},
+  {"query": "re-identify individual animals across video", "expect": "VARe-ID"},
+  {"query": "ask for C code optimization and profiling in natural language", "expect": "Smart Compiler"},
+  {"query": "hands-on RAG notebook using the ICICLE Tapis services", "expect": "ICICLE Chatbook"}
+]

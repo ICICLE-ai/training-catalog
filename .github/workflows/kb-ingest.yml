@@ -1,0 +1,164 @@
+name: Knowledge base sync
+
+# Keeps the vector knowledge base (topic icicle-kb in the shared collection) in step
+# with the live site. Builds the site with KB_MANIFEST=1, chunks every page, and lets
+# kb/ingest.py embed and write only what changed. See kb/README.md.
+#
+# Automatic: after every successful deploy of main, and after every release tag.
+# Manual (Actions -> Knowledge base sync -> Run workflow): first load, staging, fixes,
+#   full re-embed, purge, or just the retrieval smoke test.
+# Pull requests that touch the KB code: tests + an offline chunking dry run, no secrets.
+#
+# Configuration: Settings -> Secrets and variables -> Actions (repository level;
+# TAPIS_TOKEN may come from the ICICLE-ai organization secret):
+#   secrets   TAPIS_TOKEN, KB_EMBED_URL, KB_VECTOR_URL
+#   variables KB_COLLECTION, KB_TOPIC (default icicle-kb), KB_EMBEDDING_MODEL (optional)
+# Manual runs only proceed from main, so other branches never write to the store.
+
+on:
+  workflow_run:
+    workflows: ["Deploy Docusaurus to GitHub Pages", "Release tag"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "incremental = only changes; full_rebuild = re-embed all; purge = delete all KB points in the topic; eval = smoke test only"
+        type: choice
+        options: [incremental, full_rebuild, purge, eval]
+        default: incremental
+      topic:
+        description: "Where to write: icicle-kb-staging to try things, icicle-kb for production"
+        type: choice
+        options: [icicle-kb-staging, icicle-kb]
+        default: icicle-kb-staging
+      dry_run:
+        description: "Plan only: show what would change, write nothing"
+        type: boolean
+        default: true
+      allow_large_delete:
+        description: "Allow removing more than 25% of the chunks (pages really were deleted)"
+        type: boolean
+        default: false
+      confirm_purge:
+        description: "For mode=purge only: type the topic name again"
+        type: string
+        default: ""
+  pull_request:
+    branches: [main]
+    paths:
+      - "kb/**"
+      - "my-website/src/plugins/kb-manifest.js"
+      - ".github/workflows/kb-ingest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: KB tests + dry run
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unit tests
+        run: python3 -m unittest discover -s kb/tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Build site with the KB manifest
+        working-directory: my-website
+        env:
+          KB_MANIFEST: "1"
+          UMAMI_WEBSITE_ID: kb-check
+          UMAMI_ANALYTICS_DOMAIN: example.com
+          UMAMI_DATA_HOST_URL: https://example.com
+        run: |
+          npm install
+          npm run build
+      - name: Chunking dry run (offline)
+        run: python3 kb/ingest.py --dry-run
+
+  sync:
+    name: Sync knowledge base
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.head_branch == 'main' ||
+        startsWith(github.event.workflow_run.head_branch, 'v')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: kb-sync-${{ inputs.topic || vars.KB_TOPIC || 'icicle-kb' }}
+      cancel-in-progress: false
+    env:
+      TAPIS_TOKEN: ${{ secrets.TAPIS_TOKEN }}
+      KB_EMBED_URL: ${{ secrets.KB_EMBED_URL }}
+      KB_VECTOR_URL: ${{ secrets.KB_VECTOR_URL }}
+      KB_COLLECTION: ${{ vars.KB_COLLECTION }}
+      KB_EMBEDDING_MODEL: ${{ vars.KB_EMBEDDING_MODEL }}
+      MODE: ${{ inputs.mode || 'incremental' }}
+      TOPIC: ${{ inputs.topic || vars.KB_TOPIC || 'icicle-kb' }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+      ALLOW_LARGE_DELETE: ${{ inputs.allow_large_delete && 'true' || 'false' }}
+      CONFIRM_PURGE: ${{ inputs.confirm_purge }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit that was deployed or tagged, not whatever main is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0   # git history gives each page's last-updated date and the release tag
+
+      - name: Check configuration
+        run: |
+          missing=""
+          for v in TAPIS_TOKEN KB_EMBED_URL KB_VECTOR_URL KB_COLLECTION; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets/variables:$missing (Settings -> Secrets and variables -> Actions)"
+            exit 1
+          fi
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s kb/tests
+
+      - uses: actions/setup-node@v4
+        if: env.MODE != 'purge' && env.MODE != 'eval'
+        with:
+          node-version: 18
+
+      - name: Build site with the KB manifest
+        if: env.MODE != 'purge' && env.MODE != 'eval'
+        working-directory: my-website
+        env:
+          KB_MANIFEST: "1"
+          UMAMI_WEBSITE_ID: kb-sync
+          UMAMI_ANALYTICS_DOMAIN: example.com
+          UMAMI_DATA_HOST_URL: https://example.com
+        run: |
+          npm install
+          npm run build
+
+      - name: Sync
+        run: |
+          args=(--mode "$MODE" --topic "$TOPIC" --plan-out kb-plan.json)
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          [ "$ALLOW_LARGE_DELETE" = "true" ] && args+=(--allow-large-delete)
+          [ "$MODE" = "purge" ] && args+=(--confirm-purge "$CONFIRM_PURGE")
+          if [ "$DRY_RUN" != "true" ] && [ "$MODE" != "purge" ] && [ "$MODE" != "eval" ]; then
+            args+=(--eval)
+          fi
+          python3 kb/ingest.py "${args[@]}"
+
+      - name: Keep the plan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kb-plan-${{ github.run_id }}
+          path: kb-plan.json
+          if-no-files-found: ignore
+          retention-days: 30

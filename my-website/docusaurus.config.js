@@ -110,6 +110,7 @@ const config = {
 
   plugins: [
     require.resolve('./src/plugins/llms-txt.js'), // llms.txt, llms-full.txt, noindex on templates
+    require.resolve('./src/plugins/kb-manifest.js'), // build/kb-manifest.json, only when KB_MANIFEST=1 (kb/ingest.py)
     [
       '@docusaurus/plugin-content-docs',
       {

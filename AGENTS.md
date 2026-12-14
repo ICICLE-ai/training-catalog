@@ -24,6 +24,8 @@ ICICLE. The deployed site lives at `https://ICICLE-ai.github.io/training-catalog
 | `.github/workflows/deploy.yml` | CI: builds and deploys to GitHub Pages on push to `main` (or a manual run) |
 | `.github/workflows/pr-build.yml` | CI: builds the site on every PR into `main` (no deploy); the required check that keeps `main` buildable |
 | `.github/workflows/release.yml` | Release tags: run it by hand with `vYYYY.MM.N` (or push such a tag) to tag a commit on `main` and publish a GitHub Release |
+| `.github/workflows/kb-ingest.yml` | Knowledge base sync: after every deploy of `main` and every release tag, re-chunks the site and updates the vector KB (topic `icicle-kb`); manual runs (from `main`) for first load, staging, fixes. Needs the `KB_*` repo secrets/variables and `TAPIS_TOKEN` |
+| `kb/` | Knowledge-base sync code (stdlib Python): chunker, diff/sync, service clients, smoke test — see `kb/README.md` |
 
 ## Tooling & commands
 
@@ -50,6 +52,13 @@ The build also writes `llms.txt` / `llms-full.txt` (an index and full text of th
 component docs for LLM crawlers) and marks the `sample_docs` / `Sample APIs` template
 pages `noindex` — see `my-website/src/plugins/llms-txt.js`; those templates are also
 excluded from the sitemap in `docusaurus.config.js`.
+
+With `KB_MANIFEST=1` the build also writes `build/kb-manifest.json` (every page's text
+and metadata) for `kb/ingest.py` — see `my-website/src/plugins/kb-manifest.js` and
+`kb/README.md`. A normal deploy build doesn't write it. Test KB changes with
+`python3 -m unittest discover -s kb/tests` and `python3 kb/ingest.py --dry-run`; never run
+a non-dry-run sync, a `full_rebuild` or a `purge` unless the user asks — they change the
+shared vector store.
 
 `onBrokenLinks` / `onBrokenMarkdownLinks` are set to `warn`, so link problems don't
 fail the build — but MDX compile errors do.

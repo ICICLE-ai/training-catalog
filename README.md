@@ -34,7 +34,6 @@ Licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
 - [DocGen](https://github.com/ICICLE-ai/DocGen): build a documentation catalog from your own repos with AI agents
 - [Docusaurus](https://docusaurus.io/) and the [Diátaxis](https://diataxis.fr/) documentation framework
 - [AGENTS.md](AGENTS.md): repo guide and skills for AI coding agents
-- [RELEASE_PROCESS.md](RELEASE_PROCESS.md): how an ICICLE release flows into the catalog
 
 ### Citation
 
