@@ -10,5 +10,9 @@
   {"query": "open serverless platform for function-as-a-service research", "expect": "Ilúvatar"},
   {"query": "re-identify individual animals across video", "expect": "VARe-ID"},
   {"query": "ask for C code optimization and profiling in natural language", "expect": "Smart Compiler"},
-  {"query": "hands-on RAG notebook using the ICICLE Tapis services", "expect": "ICICLE Chatbook"}
+  {"query": "hands-on RAG notebook using the ICICLE Tapis services", "expect": "ICICLE Chatbook"},
+  {"query": "What is the link to the HARP GitHub repository?", "expect": "HARP", "contains": ["github.com/ICICLE-ai/harp"]},
+  {"query": "What was released in 2026-11?", "doc_type": "release-summary", "contains": ["ICICLE release 2026-11"]},
+  {"query": "When were the HARP docs last updated?", "expect": "HARP", "contains": ["last updated:"]},
+  {"query": "What is the license of ArrayMorph?", "expect": "ArrayMorph", "contains": ["License: https://opensource.org/licenses/MIT"]}
 ]

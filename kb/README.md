@@ -20,7 +20,7 @@ kb/ingest.py
 | `sync.py` | `plan()` diff, safety brakes, `apply()` in add → patch → delete order |
 | `client.py` | Embed and vector service clients: retries, backoff, readiness wait |
 | `ingest.py` | Command line and GitHub job entry point |
-| `eval_queries.json` | Retrieval smoke test: query → component expected in the top 5 |
+| `eval_queries.json` | Retrieval smoke test: query → component expected in the top 5; entries with `contains` are answer checks (that text, e.g. a repo URL, must be in a top-5 chunk) and must all pass |
 
 Stdlib only: run with plain `python3`, no virtualenv. Tests: `python3 -m unittest discover -s kb/tests`.
 
@@ -79,14 +79,47 @@ From then on, every deploy keeps `icicle-kb` current by itself.
 - One run per topic at a time. The plan of every run is kept as an artifact for 30 days.
 - A cold embed pod takes 6-7 minutes to load; the job waits for `/readyz` (up to 10 minutes).
 
+## What a stored chunk looks like
+
+Clients often pass only the chunk text to a model, so the basic facts are written into the
+text as well as the metadata:
+
+```
+Component: HARP
+Tags: AI4CI, CI4AI
+Released in ICICLE releases: 2023-04
+Repository: https://github.com/ICICLE-ai/harp
+License: https://opensource.org/licenses/BSD-3-Clause
+Catalog page: https://icicle-ai.github.io/training-catalog/docs/category/harp
+Page last updated: 2025-06-19
+Component docs last updated: 2026-09-28
+Source page: https://icicle-ai.github.io/training-catalog/docs/HARP/#overview
+
+HARP › Overview
+<section text, links kept as "text (url)">
+```
+
+If only the header changes (a new release tag, a new date), the point's text and metadata are
+patched; the vector is reused.
+
+**Summary chunks** answer list questions that no single page does: one per release ("what
+was released in 2026-11?"), one per tag ("which components are Smart-Foodsheds?"), a
+recently-updated list, and a catalog overview (latest release, counts). Each lists the
+components with description, tags, releases, last update and links, and points to the
+site's own tag page. Glossary pages are split one chunk per term.
+
+The dates are when the component's pages last changed in this catalog (the site's "Last
+updated"), not the component's own code release.
+
 ## Metadata on every chunk
 
 `kb_source`, `kb_schema`, `chunk_key`, `content_hash`, `meta_hash`, `embed_profile`,
 `section`, `doc_type` (overview, tutorial, how-to, explanation, api-endpoint,
 api-overview, education, workshop, resource), `component`, `page_title`, `page_url`,
 `anchor_url`, `breadcrumbs`, `heading_path`, `tags`, `releases`, `release`, `repo_url`,
-`license_url`, `api_url`, `category_url`, `last_updated`, `source_path`, `chunk_index`,
-`chunk_count`, `token_estimate`, `indexed_commit`, `indexed_at`.
+`license_url`, `api_url`, `category_url`, `last_updated`, `component_last_updated`,
+`source_path`, `chunk_index`, `chunk_count`, `token_estimate`, `text_hash`,
+`indexed_commit`, `indexed_at`. Summary chunks add `components` (the names they list).
 
 The embed `title` is the breadcrumb (e.g. `ArrayMorph › How-To Guides › Install
 dependencies`); the stored chunk text is the breadcrumb plus the body, so keyword search

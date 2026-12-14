@@ -8,6 +8,8 @@
    straddles a split point is still found.
 3. A block larger than MAX_TOKENS is split by sentences (prose) or lines (code).
 4. Sections smaller than MIN_TOKENS merge into the previous chunk of the same page.
+5. On glossary pages, every "* **Term:** ..." item is its own chunk, so one letter's
+   section doesn't match every question that mentions any of its terms.
 
 Token counts are estimated as characters / 4, which is close enough for budgeting
 against EmbeddingGemma's context (2k tokens) and keeps this dependency-free.
@@ -48,6 +50,7 @@ class Chunk:
     ordinal: int             # position inside its section
     text: str
     merged_paths: list[list[str]] = field(default_factory=list)
+    atomic: bool = False     # a glossary term: never merged with its neighbours
 
 
 def slugify(heading: str) -> str:
@@ -188,7 +191,37 @@ def _tail(text: str, budget: int) -> str:
     return sep.join(out).strip()
 
 
-def chunk_section(section: Section) -> list[Chunk]:
+DEFINITION = re.compile(r"^[*-]\s+\*\*(.+?)\*\*")
+
+
+def _definitions(text: str) -> tuple[list[tuple[str, str]], str]:
+    """Glossary items ("* **Term:** meaning", nested examples allowed) -> ([(term, item)], rest),
+    where rest is every other line of the section (e.g. a list of sources)."""
+    items: list[tuple[str, list[str]]] = []
+    rest: list[str] = []
+    in_item = False
+    for line in text.split("\n"):
+        m = DEFINITION.match(line)
+        if m:
+            items.append((m.group(1).strip().rstrip(":").strip(), [line]))
+            in_item = True
+        elif in_item and (line.startswith((" ", "\t")) or not line.strip()):
+            items[-1][1].append(line)
+        else:
+            in_item = False
+            rest.append(line)
+    rest_text = "\n".join(l for l in rest if l.strip() not in ("---", "***")).strip()
+    return [(term, "\n".join(lines).strip()) for term, lines in items], rest_text
+
+
+def chunk_section(section: Section, glossary: bool = False) -> list[Chunk]:
+    if glossary:
+        defs, rest = _definitions(section.text)
+        if defs:
+            chunks = [Chunk(section.path + [term], section.anchor, i, item, atomic=True) for i, (term, item) in enumerate(defs)]
+            if len(re.findall(r"[A-Za-z]{3,}", rest)) >= 5:
+                chunks.append(Chunk(section.path, section.anchor, len(chunks), rest, atomic=True))
+            return chunks
     units = _units(split_blocks(section.text))
     chunks: list[Chunk] = []
     cur: list[str] = []
@@ -205,11 +238,12 @@ def chunk_section(section: Section) -> list[Chunk]:
 
 def chunk_page(text: str, page_title: str) -> list[Chunk]:
     out: list[Chunk] = []
+    glossary = "glossary" in page_title.lower()
     for section in split_sections(text, page_title):
-        for chunk in chunk_section(section):
+        for chunk in chunk_section(section, glossary):
             prev = out[-1] if out else None
-            small = tokens(chunk.text) < MIN_TOKENS and chunk.ordinal == 0
-            if prev and small and tokens(prev.text) + tokens(chunk.text) <= MAX_TOKENS:
+            small = tokens(chunk.text) < MIN_TOKENS and chunk.ordinal == 0 and not chunk.atomic
+            if prev and small and not prev.atomic and tokens(prev.text) + tokens(chunk.text) <= MAX_TOKENS:
                 heading = "#" * (len(chunk.path) + 1) + " " + chunk.path[-1] if chunk.path else ""
                 prev.text = f"{prev.text}\n\n{heading}\n{chunk.text}".replace("\n\n\n", "\n\n")
                 prev.merged_paths.append(chunk.path)

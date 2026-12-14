@@ -70,7 +70,7 @@ class CleanTests(unittest.TestCase):
         )
         out = clean_markdown(md)
         self.assertNotIn("shields.io", out)
-        self.assertIn("See the docs and .", out)
+        self.assertIn("See the docs (https://x.y/z) and .", out)
         self.assertIn("[keep](this) <div>", out)
 
     def test_api_mdx_components_rendered(self):

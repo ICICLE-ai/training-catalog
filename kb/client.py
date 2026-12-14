@@ -149,8 +149,12 @@ class VectorClient:
             raise ApiError(0, f"{self.http.label}{self.path}/embeddings", f"sent {len(items)} items, stored {len(ids)}")
         return ids
 
-    def patch_metadata(self, point_id: str, metadata: dict) -> None:
-        self.http.request("PATCH", f"{self.path}/embeddings/{quote(point_id, safe='')}", {"metadata": metadata})
+    def patch(self, point_id: str, metadata: dict, chunks: list[str] | None = None) -> None:
+        """Update metadata (and the stored text) of a point without re-embedding it."""
+        body: dict = {"metadata": metadata}
+        if chunks is not None:
+            body["chunks"] = chunks
+        self.http.request("PATCH", f"{self.path}/embeddings/{quote(point_id, safe='')}", body)
 
     def delete_ids(self, ids: list[str]) -> int:
         deleted = 0
