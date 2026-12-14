@@ -98,11 +98,27 @@ def chunk_stats(records, report: Report) -> None:
     report.add("- By type: " + ", ".join(f"{k} {v}" for k, v in by_type.most_common()))
 
 
-def run_eval(embed: EmbedClient, vectors: VectorClient, topic: str, model: str, path: str, report: Report) -> float:
+def _matches(hit: dict, case: dict) -> bool:
+    """One hit satisfies a case: right component, right summary type, answer text present."""
+    meta = hit.get("metadata") or {}
+    text = " ".join(hit.get("chunks") or []).lower()
+    if case.get("expect") and meta.get("component") != case["expect"]:
+        return False
+    if case.get("doc_type") and meta.get("doc_type") != case["doc_type"]:
+        return False
+    return all(t.lower() in text for t in case.get("contains", []))
+
+
+def run_eval(embed: EmbedClient, vectors: VectorClient, topic: str, model: str, path: str, report: Report) -> tuple[float, int]:
+    """Returns (share of cases passed, number of failed answer checks).
+
+    A case with "contains" is an answer check: some top-5 chunk must hold that text (e.g. the
+    repo URL), so the basic facts can't silently drop out of what clients read. Answer checks
+    must all pass; plain component cases only need to reach --min-pass overall."""
     cases = json.loads(Path(path).read_text(encoding="utf-8"))
     report.add("\n#### Retrieval smoke test (hybrid search, top 5)\n")
     report.add("| Query | Expected | Rank |\n|---|---|---|")
-    passed = 0
+    passed = failed_answers = 0
     rerank: dict | None = {"method": "cross_encoder", "fetch_k": 50}
     for case in cases:
         vec = embed.embed([case["query"]], input_type="query")[0]
@@ -121,17 +137,19 @@ def run_eval(embed: EmbedClient, vectors: VectorClient, topic: str, model: str, 
                 raise
             rerank = None  # reranker not available on this deployment
             res = vectors.search(body)
-        comps: list[str] = []
-        for hit in res.get("results", []):
-            c = (hit.get("metadata") or {}).get("component") or ""
-            if c not in comps:
-                comps.append(c)
-        rank = comps.index(case["expect"]) + 1 if case["expect"] in comps else None
+        hits = res.get("results", [])
+        rank = next((i for i, h in enumerate(hits, 1) if _matches(h, case)), None)
         passed += rank is not None
-        report.add(f"| {case['query']} | {case['expect']} | {rank or 'miss'} |")
+        answer_check = bool(case.get("contains"))
+        if answer_check and rank is None:
+            failed_answers += 1
+        want = " · ".join(x for x in (case.get("expect"), case.get("doc_type"),
+                                      *(f'"{t}"' for t in case.get("contains", []))) if x)
+        report.add(f"| {case['query']} | {want}{' (answer check)' if answer_check else ''} | {rank or 'miss'} |")
     score = passed / len(cases) if cases else 1.0
-    report.add(f"\nPassed **{passed}/{len(cases)}** ({score:.0%}); reranker: {'cross_encoder' if rerank else 'none'}")
-    return score
+    report.add(f"\nPassed **{passed}/{len(cases)}** ({score:.0%}); answer checks failed: {failed_answers}; "
+               f"reranker: {'cross_encoder' if rerank else 'none'}")
+    return score, failed_answers
 
 
 def main(argv: list[str]) -> int:
@@ -180,9 +198,9 @@ def main(argv: list[str]) -> int:
             return 0
 
         if args.mode == "eval":
-            score = run_eval(embed, vectors, args.topic, model, args.eval_file, report)
+            score, failed = run_eval(embed, vectors, args.topic, model, args.eval_file, report)
             report.write()
-            return 0 if score >= args.min_pass else 1
+            return 0 if score >= args.min_pass and not failed else 1
 
         manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
         profile = embed_profile(model, dims)
@@ -223,9 +241,10 @@ def main(argv: list[str]) -> int:
             report.add("\n**Already up to date.**")
 
         if args.eval:
-            score = run_eval(embed, vectors, args.topic, model, args.eval_file, report)
-            if score < args.min_pass:
-                report.add(f"\n**Eval below {args.min_pass:.0%}: check the results above.**")
+            score, failed = run_eval(embed, vectors, args.topic, model, args.eval_file, report)
+            if score < args.min_pass or failed:
+                report.add(f"\n**Smoke test failed (need {args.min_pass:.0%} overall and every answer check): "
+                           "see the table above.**")
                 report.write()
                 return 1
     except BrakeError as e:

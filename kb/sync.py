@@ -2,7 +2,7 @@
 
 plan() is a pure function (unit-tested); apply() performs it in a safe order:
   1. add new/changed chunks (embed only these)   -> on any failure, stop: old points stay
-  2. patch metadata-only changes (no re-embed)
+  2. patch metadata/header-only changes (no re-embed)
   3. delete replaced, removed and duplicate points
 Adding before deleting means search never has a gap; for a moment a changed chunk can
 exist twice, and the next run (or search-side dedupe on chunk_key) clears that.
@@ -132,7 +132,7 @@ def apply(p: Plan, embed, vectors, topic: str, embedding_model: str, add_batch: 
 
     patched = 0
     for point_id, rec in p.patch:
-        vectors.patch_metadata(point_id, rec.metadata)
+        vectors.patch(point_id, rec.metadata, [rec.store_text])
         patched += 1
     if patched:
         log(f"  patched metadata on {patched} point(s)")

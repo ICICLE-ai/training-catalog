@@ -47,6 +47,7 @@ const readJson = (p) => {
 
 module.exports = function kbManifestPlugin(context) {
   let pages = [];
+  let tagPages = {};
   return {
     name: 'kb-manifest',
 
@@ -54,6 +55,7 @@ module.exports = function kbManifestPlugin(context) {
       if (!process.env.KB_MANIFEST) return;
       const { siteDir } = context;
       pages = [];
+      tagPages = {};
       for (const [pluginId, content] of Object.entries(allContent[DOCS_PLUGIN] || {})) {
         if (SKIP_PLUGINS.has(pluginId)) continue;
         for (const version of content.loadedVersions || []) {
@@ -67,6 +69,10 @@ module.exports = function kbManifestPlugin(context) {
             if (SKIP_FOLDERS[pluginId] && SKIP_FOLDERS[pluginId].has(folder)) continue;
             let body = '';
             try { body = stripFrontmatter(fs.readFileSync(file, 'utf8')); } catch { continue; }
+            if (pluginId === 'docs') {
+              // Tag label -> its listing page (slugs aren't predictable: "Release 2026-07" -> release-2026-07-a).
+              for (const t of doc.tags || []) if (t.permalink) tagPages[t.label] = t.permalink;
+            }
             const category = folder ? readJson(path.join(siteDir, parts[0], folder, '_category_.json')) : null;
             pages.push({
               plugin: pluginId,
@@ -104,6 +110,7 @@ module.exports = function kbManifestPlugin(context) {
           version: git('describe --tags --abbrev=0 --match "v[0-9]*"', repoRoot) || null,
         },
         category_slugs: categorySlugs(outDir),
+        tag_pages: tagPages,
         pages: pages.sort((a, b) => a.permalink.localeCompare(b.permalink)),
       };
       const out = path.join(outDir, 'kb-manifest.json');

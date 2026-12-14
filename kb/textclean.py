@@ -48,16 +48,25 @@ def split_fences(text: str) -> list[tuple[bool, str]]:
     return out
 
 
-_RULES: list[tuple[re.Pattern[str], str]] = [
+def _keep_url(m: re.Match[str]) -> str:
+    """Keep absolute link targets so answers can cite them; drop the URL when the text is the URL."""
+    text, url = m.group(1).strip(), m.group(2)
+    return url if text.rstrip("/") == url.rstrip("/") else f"{text} ({url})"
+
+
+_RULES: list = [
     (re.compile(r"<!--[\s\S]*?-->"), ""),                                   # HTML comments
     (re.compile(r"^\s*(import|export)\s.+$", re.M), ""),                    # MDX imports
     (re.compile(r"\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)"), ""),                 # linked badges
     (re.compile(r"!\[[^\]]*\]\([^)]*\)"), ""),                              # images
     (re.compile(r"<img\b[^>]*>", re.I), ""),
-    (re.compile(r"\[([^\]]+)\]\((?:[^()]|\([^)]*\))*\)"), r"\1"),           # [text](url) -> text
+    (re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)"), _keep_url),          # [text](https://..) -> text (https://..)
+    (re.compile(r"\[([^\]]+)\]\((?:[^()]|\([^)]*\))*\)"), r"\1"),           # other links -> text
     (re.compile(r"^\s*:::\s*\w*.*$", re.M), ""),                            # admonition fences
     (re.compile(r"</?(div|span|p|br|center|details|summary|sup|sub|a|b|i|em|strong|u|font|table|thead|tbody|tr|td|th|iframe|video|source)\b[^>]*>", re.I), ""),
     (re.compile(r"^\s*>\s?\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$", re.M | re.I), ""),
+    (re.compile(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$", re.M), ""),              # horizontal rules
+    (re.compile(r"^\s*(?:jump to:?\s*)?(?:\w{1,2}\s*[·|•]\s*)+\w{1,2}\s*$", re.M | re.I), ""),  # "Jump to: A · B · C"
     (re.compile(r"&nbsp;"), " "),
     (re.compile(r"[ \t]+$", re.M), ""),
     (re.compile(r"\n{3,}"), "\n\n"),

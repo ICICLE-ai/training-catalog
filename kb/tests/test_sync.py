@@ -149,7 +149,10 @@ def make_handler(state: FakeState):
 
         def do_PATCH(self):
             pid = urlparse(self.path).path.rsplit("/", 1)[-1]
-            state.points[pid]["metadata"] = self._body()["metadata"]
+            body = self._body()
+            state.points[pid]["metadata"] = body["metadata"]
+            if "chunks" in body:
+                state.points[pid]["chunks"] = body["chunks"]
             self._send(200, {})
 
     return H
@@ -196,37 +199,59 @@ class EndToEndTests(unittest.TestCase):
             page("/tc/docs/Widget/how-to", "## Configure\n\nSet WIDGET_HOME to a folder you can write to before running.",
                  source="docs/Widget/how-to.md"),
         ]
+        def page_points():
+            return {k: v for k, v in self.state.points.items() if not v["metadata"]["doc_type"].endswith("-summary")}
+
         self.assertEqual(self.run_ingest(pages), 0)
-        first = len(self.state.points)
+        first = len(page_points())
         self.assertGreater(first, 2)
-        self.assertEqual(self.state.embedded, first)
+        self.assertGreater(len(self.state.points), first, "summary chunks are stored too")
         self.assertFalse(any("NSF" in p["chunks"][0] for p in self.state.points.values()))
+        self.assertTrue(all("Source page: https://example.org/tc/docs/Widget/" in p["chunks"][0] for p in page_points().values()))
+        self.assertTrue(all("Page last updated: 2026-01-01" in p["chunks"][0] for p in page_points().values()))
+        self.assertTrue(any(p["metadata"]["doc_type"] == "recent-summary" for p in self.state.points.values()))
 
         # Re-run with no change: nothing embedded, nothing deleted.
+        embedded, total = self.state.embedded, len(self.state.points)
         self.assertEqual(self.run_ingest(pages), 0)
-        self.assertEqual((len(self.state.points), self.state.embedded), (first, first))
+        self.assertEqual((len(self.state.points), self.state.embedded), (total, embedded))
 
-        # Tag change only: metadata patched, no re-embed.
+        # Tag change only: page chunks keep their vectors (patched); only summaries re-embed.
+        ids = set(page_points())
         retagged = copy.deepcopy(pages)
         retagged[1]["tags"] = ["Software", "Release 2026-12"]
         self.assertEqual(self.run_ingest(retagged), 0)
-        self.assertEqual(self.state.embedded, first)
-        self.assertTrue(any("2026-12" in p["metadata"].get("releases", []) for p in self.state.points.values()))
+        self.assertEqual(set(page_points()), ids)
+        self.assertTrue(all("2026-12" in p["metadata"].get("releases", []) for p in page_points().values()))
+        self.assertTrue(all("Released in ICICLE releases: 2026-12" in p["chunks"][0] for p in page_points().values()))
+        self.assertTrue(any(p["metadata"]["doc_type"] == "release-summary" for p in self.state.points.values()))
 
-        # Edit one page: only its chunk is re-embedded, total unchanged.
+        # Edit one page: only its chunk is re-embedded.
+        embedded = self.state.embedded
         edited = copy.deepcopy(retagged)
         edited[1]["body"] = "## Configure\n\nSet WIDGET_HOME and WIDGET_CACHE before running the widget."
         self.assertEqual(self.run_ingest(edited), 0)
-        self.assertEqual((len(self.state.points), self.state.embedded), (first, first + 1))
+        self.assertEqual((len(page_points()), self.state.embedded), (first, embedded + 1))
 
         # Remove a page: its chunk is deleted.
         self.assertEqual(self.run_ingest(edited[:1]), 0)
-        self.assertEqual(len(self.state.points), first - 1)
+        self.assertEqual(len(page_points()), first - 1)
 
         # Eval finds the component.
         evalf = Path(self.tmp.name) / "e.json"
         evalf.write_text(json.dumps([{"query": "install the widget with pip", "expect": "Widget"}]))
         self.assertEqual(self.run_ingest(edited[:1], "--mode", "eval", "--eval-file", str(evalf)), 0)
+        # Answer checks: the fact must be in a returned chunk, and a missing one fails the run.
+        evalf.write_text(json.dumps([
+            {"query": "install the widget with pip", "expect": "Widget", "contains": ["Source page: https://example.org/tc/docs/Widget/"]}]))
+        self.assertEqual(self.run_ingest(edited[:1], "--mode", "eval", "--eval-file", str(evalf)), 0)
+        evalf.write_text(json.dumps([
+            {"query": "install the widget with pip", "expect": "Widget"},
+            {"query": "install the widget with pip", "expect": "Widget"},
+            {"query": "install the widget with pip", "expect": "Widget"},
+            {"query": "install the widget with pip", "expect": "Widget", "contains": ["not-in-any-chunk"]}]))
+        self.assertEqual(self.run_ingest(edited[:1], "--mode", "eval", "--eval-file", str(evalf)), 1,
+                         "75% overall must not hide a failed answer check")
 
         # Purge needs confirmation, then clears the topic.
         self.assertEqual(self.run_ingest(edited[:1], "--mode", "purge"), 2)
