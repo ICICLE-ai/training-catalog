@@ -34,6 +34,9 @@ __pycache__/
 # README cache, manifest — kept locally between runs for skip-if-unchanged)
 .release-run/
 
+# Knowledge-base sync: plan written by kb/ingest.py --plan-out
+kb-plan.json
+
 # OS / editor cruft
 .DS_Store
 # icicle-release: track the skill, keep local benchmark runs and bytecode out
