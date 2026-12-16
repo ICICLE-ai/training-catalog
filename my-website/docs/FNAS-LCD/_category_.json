@@ -1,0 +1,7 @@
+{
+  "label": "FNAS-LCD",
+  "link": {
+    "type": "generated-index",
+    "description": "Fast Neural Architecture Synthesizer for Latency-constrained Deployment. Give it an image dataset and a speed target for the device your model will run on…"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "label": "Trust The Typical",
+  "link": {
+    "type": "generated-index",
+    "description": "Trust The Typical (T3) learns the distribution of acceptable prompts and scores out-of-distribution inputs."
+  }
+}

@@ -6,18 +6,18 @@ tags:
 title: "Smart Labeling Service for Object Detection: Tutorials"
 sidebar_label: "Tutorials"
 pagination_label: "Tutorials"
-description: "Tutorials for Smart Labeling Service for Object Detection. A 7-step HPC-backed pipeline for few-shot object detection — from interactive image annotation…"
+description: "Tutorials for Smart Labeling Service for Object Detection. An HPC-backed pipeline for object detection with two workflows: the 7-step Class supports approach…"
 ---
 # Tutorials
 
-### Running Your First Detection Pipeline
+### Running Your First Detection Pipeline — Class Supports
 
-A complete walkthrough from raw images to labeled detections in 7 steps.
+A complete walkthrough from raw images to labeled detections using the Class supports approach. For ProtoRCD, see [How to Run a ProtoRCD Pipeline](./how-to.md#how-to-run-a-protorcd-pipeline).
 
 #### Prerequisites
 
 - Access to a Tapis-connected HPC system (Pitzer, Expanse, Ascend, or Cardinal)
-- A Tapis account. Jobs are charged to a Slurm allocation — either your own, or the shared community allocation that is filled in by default (see below).
+- A Tapis account and access to your own Slurm allocation on the selected HPC system.
 - A directory of images on a Tapis filesystem
 - (Optional) A Hugging Face token for gated models such as SAM3 or BioClip
 
@@ -31,12 +31,11 @@ From the dashboard you can create a new pipeline or resume an existing one.
 
 ![Dashboard](https://raw.githubusercontent.com/ICICLE-ai/smart_labeler/main/docs/images2/dashboard_sl.png)
 
-Click **Create New Pipeline**, enter a pipeline name, select the job type (*Object Detection*), and provide a Slurm account. Click **Create New Job**.
+Click **New Pipeline**, enter a pipeline name, and enter **your own Slurm account**—the allocation you are authorized to use on the selected HPC system. Jobs may be rejected if you enter an account you cannot use. In **Detection approach**, choose **Class supports** for the seven-step workflow below, or **ProtoRCD (human-in-the-loop)** for the proposal, embedding, and triage workflow described after it. This choice determines the pipeline workflow and cannot be changed later. Add an optional description and click **Create & Open**.
 
-![Create New Pipeline](https://raw.githubusercontent.com/ICICLE-ai/smart_labeler/main/docs/images2/dashboard_new_pipeline_sl.png)
+![Create a ProtoRCD pipeline](https://raw.githubusercontent.com/ICICLE-ai/smart_labeler/main/docs/images/protorcd/new_pipeline_proto_rcd_public.png)
 
-
-The **SLURM Account** field is pre-filled with `uot260`, a shared **community allocation** on **Expanse (SDSC)**. It is the quickest way to get started, but because it is shared, **data you upload under it can be seen by other users of the service**. For a private allocation of your own, use the request link in the form (it opens an email to the allocation contact), then enter your own account code. When you enter a different account, the form reminds you that jobs will be rejected if you do not have access to it.
+The account shown in the screenshot is an example. Use your own authorized Slurm allocation when you create the pipeline. If you do not have an allocation on the system you plan to use, request access from your HPC provider before submitting jobs.
 
 In order to upload data from your system to HPC click on upload button.
 

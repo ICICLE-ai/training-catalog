@@ -2,6 +2,6 @@
   "label": "Smart Labeling Service for Object Detection",
   "link": {
     "type": "generated-index",
-    "description": "A 7-step HPC-backed pipeline for few-shot object detection — from interactive image annotation through class support generation, proposal visualization, and…"
+    "description": "An HPC-backed pipeline for object detection with two workflows: the 7-step Class supports approach and ProtoRCD, which combines SAM3 proposals, image…"
   }
 }

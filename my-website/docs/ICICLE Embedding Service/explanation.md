@@ -6,102 +6,101 @@ tags:
 title: "ICICLE Embedding Service: Explanation"
 sidebar_label: "Explanation"
 pagination_label: "Explanation"
-description: "Explanation for ICICLE Embedding Service. FastAPI service that turns text into embedding vectors using Qwen3-Embedding-0.6B (GGUF quantized) via…"
+description: "Explanation for ICICLE Embedding Service. Quickstart · Configuration · API · Architecture · Docs · Issues"
 ---
 # Explanation
 
 ## Architecture
 
-![ICICLE AI Embed Service — runtime flow with Redis embedding cache](https://raw.githubusercontent.com/ICICLE-ai/icicle-ai-embed-service/main/assets/icicle-embed-service-architecture-cache.png)
+The same image runs in one of two shapes, chosen by `EMBED_BACKEND`.
 
-This is how it works: the client calls `/v1/embed`, the FastAPI app authenticates the request (Tapis JWT), and the embeddings come back either from the **Redis cache** (a hit returns the cached vector) or from the **llama.cpp embedder** (a miss computes the vector). Freshly computed query vectors are written back to Redis asynchronously (write-behind), so the next identical query is a cache hit. The cache is optional and fail-open — if Redis is unavailable, requests still embed normally.
+**Remote backend:** this service is a thin gateway (auth, cache, limits, `/v2` API) and the model runs on a separate server, on CPU or GPU.
 
-For a closer look at what happens **inside** a single request — auth, validation, the serialized embedder, and pooling — the textual flow below maps to the actual code path in `src/app/`:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ICICLE-ai/icicle-ai-embed-service/main/assets/architecture-remote.png" alt="Remote backend architecture" width="820" />
+</p>
 
-```
-                    ICICLE AI Embed Service
-                       ┌──────────────────────────────────────────────────┐
-                       │                                                  │
-  Client Request       │   FastAPI Application                            │
-  (X-Tapis-Token)      │                                                  │
-        |              │   ┌──────────┐    ┌───────────────────────────┐  │
-        v              │   │  Auth    │    │   /v1/embed handler       │  │
-  ┌──────────┐         │   │  (JWKS)  │    │                           │  │
-  │  POST    │────────>│   │          │───>│  Pydantic validation:     │  │
-  │ /v1/embed│         │   │ Verify   │    │   - non-empty strings     │  │
-  │          │         │   │ JWT sig  │    │   - len <= max_chars      │  │
-  └──────────┘         │   │ Check    │    │   - count <= max_inputs   │  │
-                       │   │ expiry   │    │                           │  │
-                       │   │ Validate │    │  Format query / document  │  │
-                       │   │ tenant + │    │  template                 │  │
-                       │   │ access   │    └───────────┬───────────────┘  │
-                       │   └──────────┘                │                  │
-                       │                               v                  │
-                       │                  ┌───────────────────────────┐   │
-                       │                  │  Embedder (singleton)     │   │
-                       │                  │                           │   │
-                       │                  │  ┌─────────────────────┐  │   │
-                       │                  │  │  threading.Lock     │  │   │
-                       │                  │  │   (serializes       │  │   │
-                       │                  │  │    embed() calls)   │  │   │
-                       │                  │  └──────────┬──────────┘  │   │
-                       │                  │             v             │   │
-                       │                  │  ┌─────────────────────┐  │   │
-                       │                  │  │  llama_cpp.Llama    │  │   │
-                       │                  │  │   embedding=True    │──┼───┼──> Metal / AVX2 / NEON
-                       │                  │  │   pooling: last     │  │   │   (quantized matmul)
-                       │                  │  │   GGUF on disk      │  │   │
-                       │                  │  └─────────────────────┘  │   │
-                       │                  └───────────────────────────┘   │
-                       │                               │                  │
-                       │                               v                  │
-                       │                       L2 normalize (opt)         │
-                       │                               │                  │
-                       │                               v                  │
-                       │                          JSON response           │
-                       └──────────────────────────────────────────────────┘
-```
+**In-process backend (default):** the model, EmbeddingGemma 2 by default, runs inside the service on CPU with ONNX Runtime.
 
-## How Embedding Works
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ICICLE-ai/icicle-ai-embed-service/main/assets/architecture-onnx-gemma2.png" alt="In-process ONNX architecture with EmbeddingGemma 2" width="820" />
+</p>
+
+Request flow inside the service:
 
 ```
-  raw text  ──>  optional query template  ──>  tokenize  ──>  forward pass  ──>  pool  ──>  normalize
-  "how do          "Instruct: ...\n             [bos, ...,      transformer       last     v / |v|
-   plants           Query: how do                eos]            (quantized)       token
-   make food"       plants make food"                                              hidden
-                                                                                   state
+client ──> FastAPI ──> auth ──> validate ──> cache (queries only) ──hit──> response
+                                                   │
+                                                  miss
+                                                   v
+                                    limiter (MAX_CONCURRENT_REQUESTS)
+                                                   │
+                                     ┌─────────────┴─────────────┐
+                                     v                           v
+                              onnx backend                remote backend
+                        onnxruntime, in-process     POST {REMOTE_BASE_URL}/embeddings
+                                     └─────────────┬─────────────┘
+                                                   v
+                                normalize ─> dimensions ─> JSON (orjson)
 ```
 
-- **Tokenization**: handled by llama.cpp from the GGUF's bundled tokenizer.
-- **Forward pass**: 28 transformer layers, 1024-dim hidden, run on Metal on macOS / AVX2-AVX-512 on x86 / NEON on ARM. Quantized weights mean every matmul is int8 (Q8_0) or 4-bit (Q4_K_M variants).
-- **Pooling**: last-token pooling, baked into the GGUF metadata. The service does not override this.
-- **Normalize**: L2 normalize on by default so dot product == cosine similarity downstream.
+The pipeline lives in `src/app/service.py`. Backends (`src/app/backends/`) only turn formatted text into raw vectors, so query templates, normalization, `dimensions`, caching and limits behave the same whichever backend runs the model.
+
+## Why EmbeddingGemma 2, ONNX, and Which Quantization
+
+**Model.** [EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) (Google DeepMind, Apache 2.0) is multimodal (text, images, video, audio in one 768-d space). Its modality encoders are separate files, and this service loads only the 270M-parameter text model. Measured against the previous default on BEIR retrieval (NDCG@10, CPU, both weight-only int8):
+
+| Model | SciFact | NFCorpus | Docs throughput (4 threads) | Query latency | RAM | Disk | Dim |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **EmbeddingGemma 2 (default)** | **0.848** | **0.372** | **1,685 tok/s** | **8.6 ms** | **2.5 GB** | **239 MB** | 768 |
+| Qwen3-Embedding-0.6B | 0.698 | 0.367 | 603 tok/s | 22.6 ms | 4.3 GB | 610 MB | 1024 |
+
+SciFact is a fact-checking task, which EmbeddingGemma was trained on, so expect a smaller gap on your own data; the point is that it is at least as good while being ~2.7x faster and less than half the size. Qwen3-Embedding remains a supported option.
+
+**Quantization.** EmbeddingGemma 2 variants on SciFact (Apple M3 Pro, 4 threads):
+
+| Variant | NDCG@10 | Docs throughput | Disk |
+| --- | --- | --- | --- |
+| ONNX fp32 | 0.851 | - | 1.08 GB |
+| Hub `model_q4` | 0.843 | 965 tok/s | 175 MB |
+| **ONNX weight-only int8 + int4 embeddings (default)** | **0.848** | **1,685 tok/s** | **239 MB** |
+
+- The int8 exports published on the Hub use *dynamic activation* quantization. On Qwen3-Embedding it measurably damaged vectors (0.79-0.89 cosine vs the reference), and the result even changes with what else is in the batch. They are not used.
+- Weight-only quantization (`MatMulNBits`) keeps activations in float, so results are deterministic and close to fp32. It runs once on first boot and only the result is cached.
+- **Why ONNX over llama.cpp:** with Qwen3-Embedding-0.6B (the previous llama.cpp Q8_0 GGUF setup), ONNX weight-only int8 matched it (0.998 cosine) and was ~1.8x faster on batches (2.8 s vs 5.2 s for 32 texts) and on long inputs (2k tokens: 3.6 s vs 7.9 s).
+
+## Request Handling and the Event Loop
+
+- **One uvicorn worker.** onnxruntime already uses `N_THREADS` cores for a single call, so more processes would only multiply RAM and fight over cores. Scale with replicas.
+- **Nothing CPU-heavy on the event loop.** JWT signature checks and JWKS fetches, tokenization, inference, base64 encoding and JSON serialization all run in worker threads. `/healthz` keeps answering in milliseconds while a large batch is being embedded.
+- **Bounded concurrency.** A limiter (`MAX_CONCURRENT_REQUESTS`) queues bursts instead of oversubscribing cores; a request that waits longer than `QUEUE_TIMEOUT_SECONDS` gets `503` with `Retry-After`.
+- **Fast JSON.** Vectors stay numpy float32 end to end and are serialized by orjson directly from the arrays.
 
 ## Design Decisions
 
-- **llama.cpp over PyTorch/transformers**: no PyTorch install (saves ~2 GB), native Metal on Mac, hand-tuned AVX2/AVX-512/NEON kernels for CPU quantized matmul. Materially faster than PyTorch on CPU for this model size, with a fraction of the memory footprint.
-- **Q8_0 by default**: for embedding models the quality delta vs fp16 is within retrieval noise. Drop to f16 only when you need reference vectors.
-- **Single-process, serialized embedding**: `llama-cpp-python`'s `embed()` mutates the shared context and is not thread-safe. The embedder holds a `threading.Lock` and runs work on `anyio.to_thread` so the FastAPI event loop stays free. For higher throughput, scale horizontally (more replicas) rather than threading a single model.
-- **Pooling type comes from the GGUF**: Qwen3-Embedding uses last-token pooling, baked into the file's metadata. Overriding `pooling_type` would silently corrupt the vectors.
-- **Instruction-aware by default**: Qwen3-Embedding expects query/document asymmetry. The `input_type` flag keeps clients from having to format the template themselves; `instruction` lets advanced users override it per-request.
-- **L2-normalize by default**: the vector service uses cosine similarity; normalized vectors make scores comparable across models and turn dot product into cosine.
-- **Cache queries, not documents**: queries repeat, while documents are embedded once and then live in the vector service. The Redis cache therefore stores only query vectors, writes them after the response is sent (write-behind), and fails open.
-- **Optional, anonymous usage metrics**: MLflow logging runs as a background task after the response, so it adds no request latency. It authenticates with the caller's own Tapis token, so the service needs no MLflow service account.
-- **No server-side chunking**: the service embeds what it's given. Callers own chunking, because chunk strategy is domain-specific.
-- **Auth boundary mirrors the vector service**: same Tapis JWT validation (signature + issuer + access-token-type + tenant). One token works across the embed→store→retrieve pipeline.
+- **OpenAI-compatible v2, deprecated v1.** Standard clients work unchanged. `input_type`/`instruction`/`title` are optional extensions that the OpenAI SDK passes via `extra_body`.
+- **Vendor-neutral by default.** Auth defaults to `none`; JWT verification is an explicit choice, and no identity provider is special-cased in code.
+- **Prompts applied by the service.** Clients set `input_type` (and optionally `instruction` or `title`) instead of formatting prompts themselves; `QUERY_TEMPLATE` and `DOCUMENT_TEMPLATE` make this work for any prompted model, in-process or remote.
+- **Cache queries, not documents.** Queries repeat; documents are embedded once and live in the vector store. Query vectors are written to Redis after the response (write-behind), and the cache fails open.
+- **Exact-match cache, not semantic.** Finding a "similar" cached query would need an embedding first, which is the work being saved, and would return a neighbour's vector. Queries get meaning-preserving cleanup before the key and the model (Unicode NFC, trim, collapse whitespace). Case is kept, because models are case-sensitive (`US` vs `us`, gene names, code).
+- **Self-invalidating keys.** The key includes a fingerprint of everything that changes vectors (model repo/revision/file, quantization, pooling, upstream URL/model, prompt templates), so changing any of them never serves stale vectors. Old entries age out by TTL/LFU.
+- **LFU eviction.** Query traffic is skewed: a few queries repeat constantly. `allkeys-lfu` keeps those even when a burst of one-off queries arrives; use `volatile-lfu` if the Redis instance is shared with other apps. 1 GB holds about 300k EmbeddingGemma 2 (768-d) or 230k Qwen3 (1024-d) query vectors, twice that with `CACHE_FLOAT16=true`.
+- **No server-side chunking.** Chunking strategy is domain-specific, so callers own it.
 
 ## Security Posture
 
-- **Mandatory Tapis JWT** on every endpoint except `/healthz`. There is no bypass flag — auth is on whether you're running locally or in production. JWTs are validated with `RS256` only (no `none`-algorithm fallback), checked for expiration, issuer, `tapis/token_type == "access"`, and `tapis/tenant_id == "icicleai"`.
-- **No request-body logging**. Logs include payload shape (`len(texts)`, `total_chars`) and the authenticated `username`, never the raw input text. Tokens are never logged.
-- **Request size limits**. `MAX_INPUTS_PER_REQUEST` and `MAX_CHARS_PER_INPUT` cap how much work a single request can ask for, validated by Pydantic before the embedder is touched.
-- **Single shared model context**. Requests are serialized at the embedder level so a malicious client cannot race the GGUF context into an inconsistent state.
-- **Limited outbound network**. Besides the one-time `huggingface_hub` download at startup (skipped when `MODEL_PATH` is set), the only outbound calls are to Redis (query cache) and, when `MLFLOW_ENABLED=true`, to the MLflow server. Both are optional and fail-open.
-- **Anonymous metrics only**. MLflow receives request shape only: batch size, character count, cache hits/misses, latency, model and input type. It never receives the username, tenant, token claims or input text. The caller's own validated `X-Tapis-Token` is used only to authenticate those MLflow calls and is never logged.
-- **Container hygiene**. The Docker image runs as a non-root `app` user, ships only runtime libs (no compilers in the final layer), and writes the model cache into a mountable volume so weights persist across restarts without baking into the image.
-- **Fail-closed startup**. If model load fails, the process exits with a clear message rather than serving a half-initialized embedder.
+- **Secure defaults where it matters.** The container image runs with `APP_ENV=prod`: it won't start without auth unless you opt out explicitly, and it rejects insecure transport settings. Local `uvicorn` runs default to `dev` for convenience.
+- **JWT verification.** Only asymmetric algorithms are accepted (`none` and HS* are refused), `exp` is required, and the issuer must be in the configured allowlist. Keys are never fetched from a URL inside a token. A token with an unknown key id triggers a JWKS refetch at most once per `AUTH_JWKS_MIN_REFRESH_SECONDS` per issuer, so forged tokens can't hammer your identity provider; real key rotation is still picked up.
+- **No cross-origin browser access by default.** `ALLOWED_ORIGINS` is empty, and CORS never enables credentials (tokens travel in headers, not cookies).
+- **Bounded work per request.** The body size is capped (`MAX_REQUEST_BYTES`, checked before parsing), as are the number of inputs, characters per input, total tokens per request (`MAX_TOKENS_PER_REQUEST`, checked before inference) and tokens per input (`MAX_SEQ_LEN`). Concurrency is bounded too: a request that waits longer than `QUEUE_TIMEOUT_SECONDS` gets `503`. `/readyz` is unauthenticated and triggers at most one upstream probe every 5 seconds.
+- **Pinned model.** The default model (and Qwen3-Embedding-0.6B) is downloaded at a fixed, tested commit. ONNX and tokenizer files are data, not executable code.
+- **Credentials stay put.** Caller tokens are forwarded only if you enable it (`REMOTE_FORWARD_AUTH`, MLflow), and never over plain http to a non-local host in prod. Upstream error bodies are logged, never returned to clients.
+- **No request-body logging.** Logs record payload shape and the authenticated username, never input text or tokens.
+- **Anonymous metrics only.** MLflow receives request shape (counts, tokens, cache hits, latency, model, backend), never usernames, tenants, claims or text.
+- **Container hygiene.** Runs as a non-root user, has no compilers in the image, and keeps model files on a mountable volume.
+- **Out of scope:** per-user rate limiting and TLS termination belong in your gateway or ingress.
 
-> **Data handling notice:** input text is held in memory only for the duration of the request and is never stored. When the cache is enabled, **query** vectors are stored in Redis under a SHA-256 hash of the request (model, instruction, normalize flag, text), expiring after `CACHE_TTL_SECONDS`. Document vectors are never cached.
+> **Data handling notice:** input text is held in memory only for the duration of the request. When the cache is enabled, **query** vectors are stored in Redis under a SHA-256 hash of (model fingerprint, instruction, normalize flag, storage type, cleaned text), expiring after `CACHE_TTL_SECONDS`. Document vectors are never cached.
 
 ---
 
@@ -109,89 +108,100 @@ For a closer look at what happens **inside** a single request — auth, validati
 
 ## API Endpoints
 
-All endpoints (except `/healthz`) require the `X-Tapis-Token` header.
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/v2/embeddings` | yes | OpenAI-compatible embeddings |
+| `GET` | `/v2/models` | yes | OpenAI-compatible model list |
+| `GET` | `/v2/models/{id}` | yes | One model |
+| `POST` | `/v1/embed` | yes | **Deprecated** - use `/v2/embeddings` |
+| `GET` | `/v1/model` | yes | **Deprecated** - use `/v2/models` |
+| `GET` | `/healthz` | no | Liveness |
+| `GET` | `/readyz` | no | Readiness (model loaded / remote reachable) |
 
+## `POST /v2/embeddings`
 
-| Method | Endpoint    | Description                       |
-| ------ | ----------- | --------------------------------- |
-| `GET`  | `/healthz`  | Health check (no auth)            |
-| `GET`  | `/v1/model` | Model name, dim, context length   |
-| `POST` | `/v1/embed` | Generate embeddings for text(s)   |
+| Field | Required | Description |
+| --- | --- | --- |
+| `model` | yes | Id from `GET /v2/models` (`MODEL_NAME`). Anything else returns `404 model_not_found`. |
+| `input` | yes | String or list of strings. Token arrays are not supported. |
+| `encoding_format` | no | `float` (default) or `base64`. |
+| `dimensions` | no | Keep the first N components, re-normalized. Must be &lt;= the model's dimension. |
+| `user` | no | Accepted for compatibility; ignored. |
+| `input_type` | no | Extension: `document` (default) or `query`. |
+| `instruction` | no | Extension: query task instruction (max 2000 chars). |
 
+Response: `{"object": "list", "data": [{"object": "embedding", "index": 0, "embedding": [...]}], "model": "...", "usage": {"prompt_tokens": N, "total_tokens": N}}`. Errors use the OpenAI shape `{"error": {"message", "type", "param", "code"}}`.
 
-## Request Fields
+## Configuration
 
-### Embed (`POST /v1/embed`)
+Every variable is optional. `.env.example` shows the common ones; this table lists them all.
 
+| Variable | Default | Description |
+| --- | --- | --- |
+| `EMBED_BACKEND` | `onnx` | `onnx` (in-process) or `remote` (OpenAI-compatible server). |
+| `MODEL_NAME` | derived | Model id reported to clients. |
+| `DEFAULT_DIMENSIONS` | `0` (full size) | Vector size when a request sends no `dimensions` (Matryoshka truncation, re-normalized). Requests can override it. |
+| `QUERY_TEMPLATE` | `task: {instruction} \| query: {text}` | Applied to `input_type=query`; `{instruction}` and `{text}` are filled in. |
+| `DEFAULT_QUERY_INSTRUCTION` | `search result` | Instruction used when a query request doesn't send one. |
+| `DOCUMENT_TEMPLATE` | `title: {title} \| text: {text}` | Applied to `input_type=document`; `{title}` (the request's `title`, or `none`) and `{text}` are filled in. Use `{text}` for models without prompts. |
+| `MODEL_REPO` | `onnx-community/embeddinggemma-2-ONNX` | Hugging Face repo (onnx backend). |
+| `MODEL_FILE` | `onnx/model.onnx` | ONNX file inside the repo or `MODEL_PATH`. |
+| `MODEL_PATH` | empty | Local model dir instead of downloading. |
+| `MODEL_REVISION` | tested commit (EmbeddingGemma 2, Qwen3-Embedding-0.6B) / `main` | Hugging Face commit or tag to download. |
+| `ONNX_QUANTIZE` | `int8` | `none`, `int8` or `int4` weight-only quantization on first boot. |
+| `ONNX_QUANTIZE_EMBEDDINGS` | `true` | Also quantize the token-embedding table to 4-bit. |
+| `ONNX_CACHE_DIR` | `$HF_HOME/onnx-models` | Model cache (put it on a volume). |
+| `ONNX_SOURCE_DIR` | system temp | Scratch dir for the fp32 source during quantization. |
+| `N_THREADS` | `0` (all cores) | onnxruntime threads. |
+| `MAX_SEQ_LEN` (alias `N_CTX`) | `8192` | Max tokens per input; longer inputs are truncated. |
+| `BATCH_SIZE` | `16` | Texts per onnxruntime call. |
+| `POOLING` | `mean` | `last`, `mean` or `cls`. Ignored for exports that output a pooled `sentence_embedding` (EmbeddingGemma 2). Qwen3: `last`. |
+| `PADDING_SIDE` | `right` | Tokenizer padding side. Qwen3: `left`. |
+| `REMOTE_BASE_URL` | empty | Required for `remote`, e.g. `http://llama:8080/v1`. |
+| `REMOTE_API_KEY` | empty | Static bearer key for the remote server. |
+| `REMOTE_MODEL` | `MODEL_NAME` | Model id sent upstream. |
+| `REMOTE_TIMEOUT_SECONDS` | `60` | Per-call timeout. |
+| `REMOTE_MAX_RETRIES` | `2` | Retries on connection errors / 408 / 429 / 5xx. |
+| `REMOTE_VERIFY_TLS` | `true` | `true`, `false` or a CA bundle path. |
+| `REMOTE_BATCH_SIZE` | `64` | Texts per upstream call. |
+| `REMOTE_FORWARD_AUTH` | `false` | Forward the caller's token upstream. |
+| `MAX_CONCURRENT_REQUESTS` | `1` | Concurrent inference calls. |
+| `QUEUE_TIMEOUT_SECONDS` | `30` | Max wait for an inference slot before `503`. |
+| `MAX_INPUTS_PER_REQUEST` | `256` | Max strings per request. |
+| `MAX_CHARS_PER_INPUT` | `200000` | Max characters per string. |
+| `MAX_TOKENS_PER_REQUEST` | `32768` | Max total tokens per request (onnx backend), e.g. 64 chunks of 512 tokens. Keeps one call to about 20 s on CPU so others do not hit `QUEUE_TIMEOUT_SECONDS`. |
+| `MAX_REQUEST_BYTES` | `16000000` | Max HTTP body size; larger bodies get `413`. |
+| `APP_ENV` | `dev` (`prod` in the image) | `prod` enforces auth and safe settings at startup. |
+| `ALLOWED_ORIGINS` | `[]` | Browser origins allowed via CORS (JSON list). Empty = none. |
+| `V1_SUNSET_DATE` | empty | `Sunset` header value for `/v1`. |
+| `AUTH_PRESET` | `none` | `none` or `oidc` (JWTs from any JWKS-publishing issuer). |
+| `AUTH_ALLOW_NONE` | `false` | Allow `AUTH_PRESET=none` under `APP_ENV=prod`. |
+| `AUTH_HEADERS` | preset | Comma list of token headers; `Authorization` strips `Bearer `. |
+| `AUTH_ISSUER` / `AUTH_JWKS_URL` | empty | Single issuer; JWKS discovered if empty. |
+| `AUTH_ISSUERS` | empty | JSON list of `{issuer, jwks_url?, audience?}`. |
+| `AUTH_AUDIENCE` | empty | Required `aud` (checked only when set). |
+| `AUTH_ALGORITHMS` | `RS256` | Allowed asymmetric algorithms. |
+| `AUTH_USERNAME_CLAIM` | preset | Claim(s) used as username (comma list, first present wins). |
+| `AUTH_TENANT_CLAIM` | preset | Claim recorded as tenant; mismatches return `403`. |
+| `AUTH_REQUIRED_CLAIMS` | empty | JSON map claim -> value or any-of list. |
+| `AUTH_JWKS_CACHE_SECONDS` | `3600` | JWKS cache lifetime. |
+| `AUTH_JWKS_MIN_REFRESH_SECONDS` | `60` | Min interval between JWKS refetches for unknown key ids. |
+| `CACHE_ENABLED` | `true` | Redis query cache (fail-open). |
+| `REDIS_URL` | `redis://localhost:6379/0` | Redis URL. |
+| `REDIS_TIMEOUT_SECONDS` | `0.5` | Redis timeout. |
+| `CACHE_TTL_SECONDS` | `2592000` | Cached vector TTL. |
+| `CACHE_KEY_PREFIX` | `emb:v2:` | Key prefix. Model/template changes invalidate automatically; bump only to force a flush. |
+| `CACHE_FLOAT16` | `false` | Store cached vectors as float16 (half the memory, cosine ~0.9999). |
+| `REDIS_MAXMEMORY` / `REDIS_MAXMEMORY_POLICY` | empty / `allkeys-lfu` | Pushed to Redis at startup (best effort; managed Redis may ignore it). |
+| `MLFLOW_ENABLED` | `false` | Anonymous per-request metrics. |
+| `MLFLOW_TRACKING_URI` | empty | MLflow URL. |
+| `MLFLOW_EXPERIMENT` | `embed-service` | Experiment name. |
+| `MLFLOW_TOKEN_HEADER` | `Authorization` | Header carrying the token to MLflow. |
+| `MLFLOW_TOKEN` | empty | Static MLflow token; empty reuses the caller's token. |
+| `UVICORN_HOST` / `UVICORN_PORT` / `UVICORN_WORKERS` | `0.0.0.0` / `8000` / `1` | Server binding (image defaults). |
 
-| Field         | Required | Description                                                                                                          |
-| ------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| `input`       | yes      | Single string or list of strings. Each must be non-empty. List length capped by `MAX_INPUTS_PER_REQUEST`.            |
-| `input_type`  | no       | `"document"` (default) embeds text as-is. `"query"` wraps with the Qwen3 instruction template for asymmetric search. |
-| `instruction` | no       | Custom task instruction for queries (max 2000 chars). Ignored when `input_type="document"`.                          |
-| `normalize`   | no       | L2-normalize vectors (default `true`). Keep on for cosine search against the vector service.                         |
-
-
-### Model Info (`GET /v1/model`)
-
-No body. Returns the loaded model's identifier, dimension, and context length.
-
-
-## Response Fields
-
-### Embed Response
-
-
-| Field         | Description                                                |
-| ------------- | ---------------------------------------------------------- |
-| `model`       | Identifier of the loaded GGUF (`repo/file` or local stem). |
-| `dim`         | Vector dimension (1024 for the 0.6B model).                |
-| `input_type`  | Echo of the request's `input_type`.                        |
-| `normalized`  | Echo of the request's `normalize` flag.                    |
-| `data`        | List of `{index, embedding}` pairs in input order.         |
-
+Every variable has a default, so the service starts with none set. Some become required once you choose a mode: `AUTH_PRESET=oidc` needs an issuer, `EMBED_BACKEND=remote` needs `REMOTE_BASE_URL`, and `APP_ENV=prod` needs auth (or `AUTH_ALLOW_NONE=true`). Missing ones stop startup with a message naming them.
 
 ## OpenAPI Schema
 
-A full OpenAPI 3.1 specification is shipped alongside this README at [`openapi.json`](https://github.com/ICICLE-ai/icicle-ai-embed-service/blob/main/openapi.json). The live FastAPI app also exposes it at `GET /openapi.json` and an interactive Swagger UI at `GET /docs`.
-
----
-
-# Docker
-
-## Build
-
-```bash
-DOCKER_BUILDKIT=1 docker build -t icicle-ai-embed-service .
-```
-
-The Dockerfile uses BuildKit cache mounts for both `apt` and `pip` plus `ccache` for the C++ compiler, so the second build of an unchanged `llama-cpp-python` is near-instant. For GPU inside a container, rebuild with `--build-arg` overrides or pass `CMAKE_ARGS="-DGGML_CUDA=on"` (or `-DGGML_VULKAN=on`) at build time. On macOS, run the service natively to get Metal acceleration — Docker Desktop doesn't expose Metal to containers.
-
-## Run
-
-The image declares `/home/app/.cache/huggingface` as a `VOLUME`. Mount **any** persistent storage there and the GGUF will be downloaded once and reused across restarts.
-
-### Local development
-
-```bash
-docker run --rm -p 8001:8000 \
-  -v "$HOME/.cache/huggingface:/home/app/.cache/huggingface" \
-  --env-file .env \
-  icicle-ai-embed-service
-```
-
-### Tapis Pods (ICICLE deployment)
-
-The Tapis-managed volume `hfembedmodel` (1 GiB, `AVAILABLE`) is sized for the small embedding GGUFs. Map it onto the container's cache directory in the pod definition:
-
-```yaml
-volume_mounts:
-  - volume_id: hfembedmodel
-    mount_path: /home/app/.cache/huggingface
-```
-
-The volume name is **not** baked into the image. Any Tapis tenant, Kubernetes PVC, or Docker named volume can be plugged into the same path — the Dockerfile is deployment-agnostic on purpose.
-
-### Healthcheck
-
-The image ships a `HEALTHCHECK` that hits `/healthz` every 30s with a 120s start-period (model load can be slow on cold start). Orchestrators that have their own probes (Kubernetes, Tapis Pods) can ignore it; plain `docker run` will surface container health via `docker ps`.
+The OpenAPI 3.1 spec is in [`openapi.json`](https://github.com/ICICLE-ai/icicle-ai-embed-service/blob/main/openapi.json). The running app serves it at `GET /openapi.json`, with Swagger UI at `GET /docs`.

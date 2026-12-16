@@ -4,7 +4,7 @@ tags:
 title: "Forte: Tutorials"
 sidebar_label: "Tutorials"
 pagination_label: "Tutorials"
-description: "Tutorials for Forte. The Forte library provides robust out-of-distribution (OOD) detection capabilities through the ForteOODDetector class."
+description: "Tutorials for Forte. Forte API detects out-of-distribution images using feature embeddings and representation typicality."
 ---
 
 # Tutorials 

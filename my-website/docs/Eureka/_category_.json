@@ -1,0 +1,7 @@
+{
+  "label": "Eureka",
+  "link": {
+    "type": "generated-index",
+    "description": "Eureka runs open-weight models on Lean theorem-proving tasks in a sandbox. Lean Beam supports interactive proof development, and Comparator verifies candidate…"
+  }
+}

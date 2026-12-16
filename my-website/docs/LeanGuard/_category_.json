@@ -1,0 +1,7 @@
+{
+  "label": "LeanGuard",
+  "link": {
+    "type": "generated-index",
+    "description": "LeanGuard checks agent tool calls against temporal policies written in Lean 4. Its Python host evaluates permissions through the compiled Lean engine and…"
+  }
+}

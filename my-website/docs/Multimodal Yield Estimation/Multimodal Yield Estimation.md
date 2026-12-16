@@ -2,6 +2,7 @@
 tags:
   - Foundation-AI
   - Release 2026-11
+  - Release 2026-12
 ---
 # Multimodal Yield Estimation
 

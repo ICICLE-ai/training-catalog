@@ -5,13 +5,72 @@ tags:
 title: "ICICLE Chatbook: How-To Guides"
 sidebar_label: "How-To Guides"
 pagination_label: "How-To Guides"
-description: "How-To Guides for ICICLE Chatbook. An interactive marimo notebook that turns the ICICLE AI Tapis services into a hands-on RAG (retrieval-augmented generation)…"
+description: "How-To Guides for ICICLE Chatbook. An interactive marimo app with two modes, switched by tabs at the top of the page:"
 ---
 # How-To Guides
 
+## Configure the app (environment variables)
+
+No service address or collection name is built into the app — all of them come from the environment.
+
+- **Locally:** `cp .env.example .env` and fill it in. marimo loads `.env` from the project root on start.
+- **On a Tapis pod:** set the same keys in the pod's environment and restart the pod. `.env` is never copied into the image.
+
+If a required key is missing, the top of the page lists it and nothing else runs until it is set.
+
+**Required**
+
+| Key | What to put there |
+| --- | --- |
+| `LITELLM_BASE_URL` | Base address of the OpenAI-compatible model proxy (LiteLLM). The app calls `/v1/models`, `/model/info` and `/v1/chat/completions` under it |
+| `EMBED_BASE_URL` | Base address of the ICICLE AI embed service (`/v1/embed`, `/v1/model`) |
+| `VECTOR_BASE_URL` | Base address of the ICICLE AI vector service (v1 for the RAG Lab, v2 for ICICLE Chat) |
+| `PORTAL_URL` | The Tapis portal users sign in to and copy their token from |
+| `KB_COLLECTION` | Shared collection ICICLE Chat searches |
+| `KB_TOPIC` | Topic inside that collection to search |
+
+Give addresses without a trailing slash.
+
+**Optional**
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `KB_SEARCH_MODE` | `hybrid` | ICICLE Chat search: `hybrid`, `similarity`, `mmr` or `keyword` |
+| `KB_TOP_K` | `5` | Passages ICICLE Chat reads per question |
+| `ICICLE_EVAL_ENABLED` | `1` | Answer checking (G-Eval) on by default in the RAG Lab |
+| `ICICLE_JUDGE_MODEL` | `gpt-oss-120b` | Preferred checker model |
+| `ICICLE_TOKEN_SOURCE` | `auto` | Where the Tapis token comes from: `auto`, `cookie`, `manual` |
+| `TAPIS_TOKEN` | *(empty)* | Prefills the token box for local runs. Never set it on a shared pod |
+| `MLFLOW_*` | off | Run and trace logging; see [Score answers with an LLM judge (G-Eval) and log to MLflow](#score-answers-with-an-llm-judge-g-eval-and-log-to-mlflow) |
+
+## Set up the shared collection for ICICLE Chat
+
+The **💬 Chat with ICICLE AI** tab searches one shared collection through the vector service's v2 API (`GET /v2/collections?scope=shared`, then `POST /v2/search`). Every signed-in user of the tenant can search a shared collection; only its editors can add to it.
+
+**1. On the vector service** (v2), declare the collection in `SHARED_COLLECTIONS` and restart the pod. Its `dimension` and `embedding_model` must match what the embed service returns from `GET /v1/model` (`dim` and `model`):
+
+```bash
+SHARED_COLLECTIONS={"shared_docs":{"dimension":768,"embedding_model":"onnx-community/embeddinggemma-2-ONNX","editors":["<your-tapis-username>"],"admins":["<your-tapis-username>"]}}
+```
+
+**2. Fill it** as an editor: embed each passage with the embed service (`input_type: "document"`) and `POST /v2/collections/shared_docs/embeddings` (with `topic: "icicle-kb"`) with the same `embedding_model`. See the vector service's `docs/shared-collections.md`.
+
+**3. On this app**, set these keys (see [Configure the app](#configure-the-app-environment-variables)):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `KB_COLLECTION` | *(required)* | Name of the shared collection, e.g. `shared_docs` |
+| `KB_TOPIC` | *(required)* | Only search passages filed under this topic, e.g. `icicle-kb` |
+| `KB_SEARCH_MODE` | `hybrid` | `hybrid` (meaning + keywords), `similarity`, `mmr` or `keyword`. Hybrid falls back to similarity on collections without a keyword index |
+| `KB_TOP_K` | `5` | Passages read per question |
+
+Before searching, the app checks that the collection exists, isn't empty, and was built with the same embedding model and vector size the embed service uses now. If any check fails, the tab explains why instead of returning unrelated passages. Each query also sends `embedding_model`, so the service rejects a mismatch too.
+
+In ICICLE Chat the RAG Lab's experiment settings don't apply: retrieval uses the values above, the conversation is always remembered, and answers aren't judged.
+
 ## Get a Tapis access token
 
-1. Visit [icicleai.tapis.io](https://icicleai.tapis.io) and sign in (TACC account, fresh signup, or CILogon).
+1. Open the Tapis portal (the address in `PORTAL_URL`) and sign in (TACC account, fresh signup, or CILogon).
 2. Click your **username** in the bottom-left corner.
 3. Choose **Copy Access Token** and paste the JWT into the notebook.
 
@@ -19,28 +78,36 @@ description: "How-To Guides for ICICLE Chatbook. An interactive marimo notebook 
 
 > ⏰ Tokens expire after ~4 hours. If you start seeing `401 Token expired`, refresh the token from the Tapis UI and paste it again.
 
-## Tune ingestion behaviour
+## Tune how documents are added and answered
 
-Open the *⚙️ Ingestion settings* accordion in the notebook:
+**🔧 Advanced options for adding documents** (under the Step 2 box):
 
-- **Topic** — a label stored with every chunk you ingest (e.g. `paper-2024`). One collection can hold several topics; the chat can later search one of them or all. The collection itself is named next to the **Ingest** button.
-- **Chat model** — the list is fetched live from LiteLLM's `/v1/models` when you validate your token, so it always matches what TACC actually hosts (audio models like `whisper-large-v3` are filtered out).
-- **Top-K retrieval** — how many chunks to pull back per question. Raise it for broader context; lower it to keep prompts tight.
-- **Rerank** — how the retrieved chunks are reordered; see [Choose a rerank method](#choose-a-rerank-method).
-- **Max chunk tokens / Chunk overlap tokens** — chunking budget. Larger chunks preserve more context per vector; overlap reduces "split at a bad spot" misses.
+- **Label** — a topic label stored with every passage you add (e.g. `paper-2024`). One collection can hold several labels; the chat can later search one of them or all. The collection itself is named next to the **🚀 Add document** button.
+- **Passage size / Overlap between passages** — the chunking budget in tokens. Larger passages keep more context per vector; overlap reduces "split at a bad spot" misses.
+
+**⚙️ Answer settings** (in Step 3, above the question box):
+
+- **AI model** — the list is fetched live from LiteLLM's `/v1/models` when you sign in, so it always matches what TACC actually hosts (audio models like `whisper-large-v3` are filtered out). The line under it shows the model's limits, read from LiteLLM's `/model/info`; models that don't publish limits use safe defaults.
+- **Answer length** — *Short* (~400 tokens), *Medium* (~1,200) or *Detailed* (~3,000, the default). The cap never exceeds the model's own maximum output, or half its context window, and shrinks further so the prompt and reply always fit. Each length also changes how the model is asked to write. If a reply still hits the cap, the answer is marked as cut off.
+- **🧠 Remember the conversation** — see [Take notes while you read](#take-notes-while-you-read-study-mode).
+- **🔬 Experiment settings → Passages to read per question** (top-K) — how many passages to pull back per question. Raise it for broader context; lower it to keep prompts tight.
+- **🔬 Experiment settings → How to pick passages** — the rerank method; see [Choose a rerank method](#choose-a-rerank-method).
+- **🔬 Experiment settings → Checking answers** — turn the second-AI answer check on or off and choose the **checker model**. The model answering your questions is never offered as the checker; see [Score answers with an LLM judge](#score-answers-with-an-llm-judge-g-eval-and-log-to-mlflow).
 
 ## Manage collections and choose what to chat with
 
-**🗂️ Your collections** (below the ingest box) lists every collection you own — three per page, with
-page numbers to click — showing its embedding count, topics and vector dimension. The table's own
+**🗂️ Your saved collections** (below the Step 2 box) lists every collection you own — three per page, with
+page numbers to click — showing its passage count, labels and vector dimension. The table's own
 toolbar lets you search and filter it.
 
-- **💬 Use in chat** — select **one** row to point the chat at it. A *Chatting with …* line appears
-  above the chat with a **Topic** picker: **All topics**, or one topic to narrow retrieval to a single
-  document.
-- **Ingesting** also points the chat at the collection you just filled, filtered to the topic you
-  ingested under.
-- **🗑️ Delete selected** — select **one or more** rows. Permanently removes your embeddings in them.
+- **💬 Use in chat** — select **one** row to point the chat at it. That row is highlighted and marked
+  **💬 Selected** in the table, and a green *Now asking about …* banner appears
+  above the chat with an **Only documents labelled** picker: **All labels**, or one label to narrow
+  retrieval to a single document.
+- **Adding a document** also points the chat at the collection you just filled, filtered to the label you
+  added it under.
+- **🗑️ Delete selected…** — select **one or more** rows. A red confirmation lists them first, and only
+  **Yes, delete permanently** removes them. **Cancel** leaves everything as it was.
 - Until a collection is picked or ingested, the chat asks you to do one or the other.
 
 Collections are **private to your token**: the vector service keeps each user's collections
@@ -52,14 +119,14 @@ and both refer to the same collection.
 
 Plain vector search returns the top-K chunks by cosine similarity. Reranking asks the vector service
 for a wider shortlist (`max(20, 5 × top-K)` candidates) and reorders it before the top K reach the
-model. Pick one in *⚙️ Ingestion settings → Rerank*:
+model. Pick one in *🔬 Experiment settings → How to pick passages*:
 
-| Method | What it does | Pick it when | Cost |
+| Method (label in the app) | What it does | Pick it when | Cost |
 | --- | --- | --- | --- |
-| **MMR** *(default)* | Balances relevance against diversity, so near-duplicate chunks don't crowd the context | General use; documents that repeat themselves or overlapping chunks | Fast |
-| **Cross-encoder** | A model reads the question and each chunk *together* and scores true relevance | Precise questions where the best chunk must win; the most accurate option | Slowest; the first call loads the model |
-| **Cosine rescore** | Recomputes exact cosine over the shortlist and re-sorts | You want plain similarity ranking, minus the small errors of approximate search | Fast |
-| **Off** | Top-K straight from vector search | Baseline comparisons, or the fastest answers | Fastest |
+| **MMR** — *Relevant and varied* *(default)* | Balances relevance against diversity, so near-duplicate chunks don't crowd the context | General use; documents that repeat themselves or overlapping chunks | Fast |
+| **Cross-encoder** — *Most accurate, slowest* | A model reads the question and each chunk *together* and scores true relevance | Precise questions where the best chunk must win; the most accurate option | Slowest; the first call loads the model |
+| **Cosine rescore** — *Exact re-sort* | Recomputes exact cosine over the shortlist and re-sorts | You want plain similarity ranking, minus the small errors of approximate search | Fast |
+| **Off** — *Closest matches only* | Top-K straight from vector search | Baseline comparisons, or the fastest answers | Fastest |
 
 With reranking on, each chunk under an answer shows both its **rerank score** (what the order is based
 on) and its original cosine **score**, and the footer names the method used. The method is also logged
@@ -76,17 +143,21 @@ reading. **📚 Study mode** (the switch beside **💬 Chat**) puts a notes pane
 2. Click **📤 Ask N questions**. With two or more queued you can tick **Answer them together in one
    reply** — one prompt, one retrieval, faster but less precise.
 3. A confirmation panel lists what will go out before anything is sent.
-4. **⬇️ Export session (.md)** downloads every question, answer and kept note. Chats aren't saved in
-   this release — closing the tab or letting the session expire loses them — so export anything you
-   want to keep.
+4. **⬇️ Download this run (.md)** downloads every question and answer, the setup each was answered
+   with (collection, model, answer length, passages, rerank method), any answer-check scores, and your
+   notes. Chats aren't saved in this release, so download anything you want to keep.
+   **🧹 Start a new conversation** clears the screen and the remembered turns.
 
-Both ways of asking feed one conversation, newest answer expanded at the top. The switch only shows
+Both ways of asking feed one conversation. The question box stays at the top; the newest answer sits
+right under it and earlier questions are listed below that, newest first. While an answer is being
+written, its question and a progress note take the newest-answer slot, so nothing above the chat moves.
+The switch only shows
 or hides the panel, so nothing is lost.
 
-By default the conversation **remembers itself**: the last few turns are folded into the prompt, so
+By default the conversation **remembers itself**: the last three turns are folded into the prompt, so
 a follow-up like *"explain the second one"* resolves against what was just said. Retrieval still
 embeds your question on its own, so chunk selection stays predictable. Turn the behaviour off with
-the **Remember conversation** switch.
+the **🧠 Remember the conversation** switch in **⚙️ Answer settings**.
 
 ## Score answers with an LLM judge (G-Eval) and log to MLflow
 
@@ -105,10 +176,14 @@ Four dimensions, each 1–5, each judged by its own prompt:
 | **Coherence** | Is the answer well organised and readable? |
 
 Alongside those, each turn logs metrics that cost nothing extra: mean/max/min retrieval score,
-per-stage latency (embed, retrieve, chat, judge), chunk count, and answer length.
+per-stage latency (embed, retrieve, chat, judge), chunk count, answer length, token usage
+(`prompt_tokens`, `completion_tokens`, `total_tokens`) and whether the answer was cut off
+(`answer_truncated`).
 
-The judge defaults to a **different model family than the one that answered** — a model asked to
-grade its own output scores it generously. Override with `ICICLE_JUDGE_MODEL`.
+The checker is **never the model that answered**, because a model asked to grade its own output
+scores it generously. The answering model is left out of the checker list, and the default is
+`ICICLE_JUDGE_MODEL` (or the first other working model). With only one model available, answer
+checking is unavailable.
 
 ### Turning it on
 

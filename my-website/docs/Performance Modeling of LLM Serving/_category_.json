@@ -1,0 +1,7 @@
+{
+  "label": "Performance Modeling of LLM Serving",
+  "link": {
+    "type": "generated-index",
+    "description": "A CPU-only simulator for performance and energy modeling of LLM inference serving. It mocks vLLM's CUDA execution with learned XGBoost regressors that predict…"
+  }
+}

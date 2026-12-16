@@ -13,7 +13,7 @@ description: "Tutorials for Multimodal Yield Estimation. A transformer-based mod
 | | |
 |---|---|
 | Task | Plot-level corn yield regression (bu/acre) |
-| Text input | One caption per week after planting, embedded with [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) (1024-d) |
+| Text input | One caption per week after planting; each of its 38 feature phrases is embedded with [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) (1024-d) and projected to 512-d by a shared layer |
 | Image input | UAS RGB plot tiles (`.tif`) with capture dates, embedded with [`facebook/dinov3-vitb16-pretrain-lvd1689m`](https://huggingface.co/facebook/dinov3-vitb16-pretrain-lvd1689m) (768-d) |
 | Season length | 22 weeks (150 days) after planting |
 | Cutoffs | Trained and evaluated at weeks `4, 8, 12, 16, 20, 22`; any week 1–22 can be estimated |
@@ -33,7 +33,7 @@ description: "Tutorials for Multimodal Yield Estimation. A transformer-based mod
    pip install -r requirements.txt
    ```
 
-2. Point the example at your images. `examples/sample_input.json` contains real weekly captions for one plot, but the UAS `.tif` tiles are not included. Each image entry has a placeholder path such as `/path/to/images/northwest_bftb_om_corn_rgb_101_20240530.tif`; replace `/path/to/images/` with the folder holding your tiles (or remove the `images` list to predict from text only).
+2. Point the example at your images. `examples/sample_input.json` contains real weekly captions for one plot, but the UAS `.tif` tiles are not included. Each image entry has a placeholder path such as `/path/to/images/rgb_101_20240805.tif`; replace `/path/to/images/` with the folder holding your tiles. At least one image per sample is required.
 
 3. Run single-sample inference at week 12:
 
@@ -49,10 +49,10 @@ description: "Tutorials for Multimodal Yield Estimation. A transformer-based mod
 
    ```json
    {
-     "sample_id": "northwest_bftb_2024_plot101",
+     "sample_id": "plot101",
      "week": 12,
      "has_image_by_week": true,
      "image_age_weeks": 0,
-     "yield_pred_bu_per_acre": 175.66
+     "yield_pred_bu_per_acre": 161.94
    }
    ```

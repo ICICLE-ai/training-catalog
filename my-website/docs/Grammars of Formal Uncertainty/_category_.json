@@ -1,0 +1,7 @@
+{
+  "label": "Grammars of Formal Uncertainty",
+  "link": {
+    "type": "generated-index",
+    "description": "Grammars of Formal Uncertainty uses probabilistic context-free grammars to estimate uncertainty in generated code and formal reasoning tasks."
+  }
+}

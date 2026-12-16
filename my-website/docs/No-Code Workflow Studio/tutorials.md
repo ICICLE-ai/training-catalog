@@ -113,9 +113,15 @@ defaults** in the header of the dashboard or the Templates page.
 | **CPU queue** | The queue for steps with no GPU, e.g. `cpu-partition` on `aws-tapis`. |
 | **GPU queue** | The queue for GPU steps (training, zero-shot annotation, …), e.g. `a10g-partition` on `aws-tapis`. |
 | **Work dir** | Your base folder on that system. Jobs run under it, and outputs go to `…/wf_runs`. |
-| **Containers dir** | The folder on that system that holds the step container images (`trainer.sif`, `inf.sif`, …). Jobs then use these images in place instead of copying them in each run. See [How inputs reach a job](./explanation.md#how-inputs-reach-a-job). |
+| **Containers dir** | The folder on that system that holds the step container images (`trainer.sif`, `inf.sif`, …). Jobs then use these images in place instead of downloading them each run. See [How inputs reach a job](./explanation.md#how-inputs-reach-a-job). |
+| **File staging** | **Off** (default): inputs already on the system are mounted into the container instead of copied, which is faster but needs Apptainer/Singularity on the compute nodes. **On**: Tapis copies every input into the job. |
 
 ![Run defaults dialog](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/run_defaults_modal.png)
+
+**Work dir** and **Containers dir** have a **Browse** button (or press **Enter**
+in the box) that opens the Tapis file browser on the chosen system. It works the
+same way as in the step settings: see [Point a step at files on
+Tapis](./how-to.md#point-a-step-at-files-on-tapis).
 
 Click **Save defaults**. From then on, these values are used everywhere a
 system, queue or folder is filled in for you:
@@ -164,7 +170,8 @@ was last launched with.
 Two optional sections sit below, closed by default:
 
 - **Storage & archive:** where outputs are written (work dir, archive system,
-  archive dir), and the **containers dir**. The defaults are usually right.
+  archive dir), and the **containers dir**. The defaults are usually right. Each
+  folder has a **Browse** button, so you can pick it instead of typing it.
 
 ![Storage & archive section](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/run_drawer_storage.png)
 - **Trigger with a webhook:** a URL that starts this workflow from outside the
@@ -187,6 +194,7 @@ The checks, grouped as they appear:
 
 | Group | What's checked |
 | --- | --- |
+| **Settings** | Step settings the job itself would refuse, such as spray levels and starting values that don't match, a home position with only a latitude, or a malformed rate per level. Also warns about settings that run but are probably wrong. These checks don't need Tapis. |
 | **Account** | Your Tapis login is accepted. |
 | **Plan** | The workflow has steps that submit jobs; in single-job mode, that it can run as one job. |
 | **Compute** | Each system is reachable, each queue exists, and every step's request (nodes, cores, memory, time) fits the queue's limits. |
@@ -234,8 +242,9 @@ each node tinted by its live status.
 A second, smaller badge carries the raw **Tapis job status** — the full
 vocabulary (`STAGING_INPUTS`, `QUEUED`, `RUNNING`, `ARCHIVING`, `FINISHED`, …) —
 so a step that looks stuck can be told apart from one merely sitting in a queue.
-`STAGING_INPUTS` is usually brief: inputs already on the job's filesystem are
-mounted, not copied (see [How inputs reach a job](./explanation.md#how-inputs-reach-a-job)).
+With **File staging** off (the default), `STAGING_INPUTS` is usually brief: inputs already on
+the job's filesystem are mounted, not copied (see [How inputs reach a
+job](./explanation.md#how-inputs-reach-a-job)).
 The page polls every 2.5 s while the run is `RUNNING`; ⟳ in the header refreshes
 on demand.
 
@@ -282,13 +291,15 @@ The dialog has three steps.
 1. **Node:** pick the Tapis system your machine belongs to (e.g. `pitzer-tapis`).
    If it isn't on Tapis, pick **Other (my own machine)** and give it a name, like
    `lab-gpu-01`.
+
+   ![Node picker](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/users_node/my_node_path_field.png)
+
 2. **My data is at the same paths as on the platform:** leave this **on** when
    your machine can see the same folders the workflow uses, for example a node on
    the same cluster. Turn it off only if you've copied the data somewhere else;
    then choose that folder as the **Data root**.
 3. **Work dir:** the folder where results are written. It's created if it doesn't
    exist.
-
 
 Your choices are saved for this workflow (you'll see *Saved for this workflow ✓*),
 so they're filled in next time, on any browser, and for new versions.
@@ -308,13 +319,13 @@ Pick a tab and follow its numbered steps. Every command has a copy button.
 | --- | --- |
 | **Apptainer** | Your machine has Apptainer, which most HPC clusters do. Recommended on HPC. |
 | **Docker** | Your machine has Docker and allows privileged containers. |
+| **Offline zip** | Your machine has no network access. Download the zip here and copy it over. |
 
 Neither installed yet? Step 1 on the Docker and Apptainer tabs gives a command
 to check, and **Not installed? How to install** shows the install commands for
 your OS: Ubuntu, Debian, RHEL/Rocky/Alma, Fedora, macOS/Windows, an HPC
 cluster's `module load`, or an Apptainer install that needs no root. The zip's
 README has the same commands under "Before you start".
-| **Offline zip** | Your machine has no network access. Download the zip here and copy it over. |
 
 On the machine, the steps are the same for both Docker and Apptainer:
 
@@ -343,5 +354,37 @@ Tips:
   `bundle.json`, then run again.
 - **Credentials:** if the workflow needs any (e.g. `HF_TOKEN`), the dialog shows
   an `export` step. They are never stored in the download.
-- **Results** go into the work dir: one folder per step, plus a
-  `run-<id>-report.json` summary.
+- **Results** go into the work dir: one folder per step, a
+  `run-<id>-report.json` summary, and `run-<id>-report.zip`, the package you
+  import into the app (next section).
+
+### See the run in the app
+
+Every run, failed ones included, ends by writing `run-<id>-report.zip` to the
+work dir. Import it to see the run in **Past Runs**, on its canvas, with each
+step's status, log and results panels.
+
+1. Open **Runs** and click **Import local run**.
+
+   ![Import local run button on Past Runs](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/past_runs_import.png)
+
+2. Choose where the zip is:
+   - **From a Tapis path:** pick the Tapis system and give the zip's full path
+     (it starts with `/`), or click **Browse**. Use this when the run was on an
+     HPC node.
+   - **Upload from this computer:** pick the zip from your computer. Use this
+     when the node isn't on Tapis.
+3. **Tapis system the node's files are on** (optional): large outputs, such as
+   `output.gpkg`, stay on the node instead of going into the zip. Name the
+   system here and the app opens them from there. From a Tapis path, it
+   defaults to the zip's system.
+4. Click **Import**.
+
+   ![Import a run from your node dialog](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/import_run_dialog.png)
+
+The run appears as an ordinary run of the template version you deployed,
+marked **local** with the node's hostname. Importing the same zip again opens
+the run it already created. An imported run can't be resumed or re-run from the
+app, because its outputs are on your node: run it again there and import the
+new zip. What the zip holds, and how to change its size limits, is in
+[docs/local-deployment.md](https://github.com/ICICLE-ai/workflow-orchestrator/blob/main/docs/local-deployment.md#viewing-the-run-on-the-platform).

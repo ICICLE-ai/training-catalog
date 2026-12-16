@@ -18,7 +18,6 @@ Tested versions:
 
 ```text
 torch==2.12.1
-torchvision==0.27.1
 transformers==5.13.0
 sentence-transformers==5.7.0
 safetensors==0.8.0
@@ -56,7 +55,7 @@ Both inference scripts use the same per-plot sample format:
 | `planting_date` | yes | `YYYY-MM-DD`. Weeks are counted from this date. |
 | `week` | yes, unless `--week` is passed | Cutoff week, 1–22. |
 | `texts` | yes | Weekly captions starting at week 0 (planting week). At least `week` captions are needed; at most 22 are used. |
-| `images` | no | List of `{path, date}`. Order does not matter. An empty or missing list means no images. |
+| `images` | yes | List of `{path, date}`, at least one image. Order does not matter. |
 | `sample_id` | no | Copied to the output. |
 
 - **Single inference**: one JSON object (see `examples/sample_input.json`).
@@ -80,7 +79,7 @@ Example caption (one week of one plot):
 Weekly mean day length: medium. Weekly precipitation total: low. Weekly mean solar radiation: high. Weekly mean maximum temperature: high. Weekly mean minimum temperature: medium. Weekly mean vapor pressure: medium. Weekly mean temperature: high. Weekly GDD accumulation: high. Weekly mean 3-day precipitation average: medium. Weekly mean 7-day precipitation average: medium. Weekly mean 14-day precipitation average: high. Soil pH: low. Buffer pH: not available. Soil organic matter: low. Soil cation exchange capacity: high. Soil phosphorus: medium. Soil potassium: high. Soil magnesium: high. Soil calcium: high. Soil potassium TE: low. Soil calcium TE: high. Soil magnesium TE: low. Soil sulfur: high. Soil zinc: medium. Soil iron: high. Soil manganese: low. Soil copper: high. Soil boron: medium. Soil sodium: medium. Soil clay: high. Soil sand: medium. Soil silt: low. Soil bulk density: medium. Soil available water capacity: low. Elevation: low. Slope: low. Pre-plant soil moisture proxy: high. Hybrid/treatment: 100.0.
 ```
 
-The model only learned this template. Captions should use the same wording, order and categories; free-form text produces embeddings the model has not seen. The caption generator and the tertile thresholds are not included in this repository.
+The model only learned this template. Each caption is split on `. ` into its 38 feature phrases, and the feature names must match `text_features` in `config.json` in the same order, otherwise the scripts stop with an error. Captions should use the same wording, order and categories; free-form text produces embeddings the model has not seen. The caption generator and the tertile thresholds are not included in this repository.
 
 ### Prepare the UAS plot tiles
 
@@ -90,7 +89,7 @@ The model only learned this template. Captions should use the same wording, orde
 
 ## Run Inference
 
-Both scripts take raw captions and image files, compute the Qwen3 and DINOv3 embeddings, place the images on the weekly grid and predict yield. `--hf_model_dir` accepts a local checkpoint folder (use `.` from the repository root) or a Hub repo ID. The model is trained on weather/soil text caption and UAS plot images with 29.8 bu/acre RMSE yield error at evaluation.
+Both scripts take raw captions and image files, compute the Qwen3 and DINOv3 embeddings, place the images on the weekly grid and predict yield. `--hf_model_dir` accepts a local checkpoint folder (use `.` from the repository root) or a Hub repo ID. The model is trained on weather/soil text caption and UAS plot images with 25.59 bu/acre test RMSE yield error at evaluation.
 
 ### Single sample
 
@@ -150,6 +149,7 @@ x = embed_samples(
     [sample],  # dict in the input format above
     TextEmbedder(model.config.text_model),
     ImageEmbedder(model.config.image_model),
+    text_features=model.config.text_features,
 )
 
 with torch.no_grad():
@@ -168,7 +168,7 @@ Model inputs:
 
 | Input | Shape | Description |
 |---|---|---|
-| `text` | `[B, T, 1024]` | Raw Qwen3 caption embeddings |
+| `text` | `[B, T, 38912]` | Raw Qwen3 embeddings of the 38 caption features, concatenated |
 | `image` | `[B, T, 768]` | Raw DINOv3 features (any value where `img_mask` is 0) |
 | `img_mask` | `[B, T]` | 1 if an image is available at or before that week |
 | `img_age` | `[B, T]` | Weeks since that image was taken |
@@ -182,7 +182,8 @@ Normalization statistics are stored in `config.json`, so inputs are passed un-no
 
    | Array | Shape | Description |
    |---|---|---|
-   | `text` | `[N, 22, 1024]` float32 | Weekly Qwen3 caption embeddings |
+   | `text` | `[N, 22, 38912]` float32 | Weekly Qwen3 embeddings of the 38 caption features, concatenated |
+   | `text_features` | `[38]` str | Caption feature names, in concatenation order |
    | `image` | `[N, 22, 768]` float32 | DINOv3 feature of the latest image at or before each week (zeros where none) |
    | `img_mask` | `[N, 22]` float32 | 1 if an image is available at or before that week |
    | `img_age` | `[N, 22]` float32 | Weeks since that image was taken |
@@ -199,7 +200,7 @@ Normalization statistics are stored in `config.json`, so inputs are passed un-no
      --out_dir checkpoints
    ```
 
-   Other options: `--cutoffs`, `--epochs`, `--patience`, `--lr`, `--batch_size`, `--d_model`, `--num_layers`, `--dropout`, `--input_dropout`, `--seed`.
+   Other options: `--cutoffs`, `--epochs`, `--patience`, `--lr`, `--batch_size`, `--d_model`, `--num_layers`, `--dropout`, `--input_dropout`, `--seed`, `--split_seed`, `--min_epochs`, `--z_clip`, `--feature_proj_dim`, `--image_proj_dim`.
 
 3. To train on SLURM, replace the inference commands in `multimodal_yield_estimation.slurm` with:
 

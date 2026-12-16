@@ -245,9 +245,16 @@ const config = {
         id: 'openapi-icicle-vector-db-service', // Plugin ID
         docsPluginId: 'api', // Associate it with API docs
         config: {
-          'icicle-vector-db-service': {
-            specPath: 'api_config_files/icicle-vector-db-service.json', // Path to OpenAPI spec
-            outputDir: 'api-docs/ICICLE Vector DB Service', // API docs location
+          'icicle-vector-db-service-v2': {
+            specPath: 'api_config_files/icicle-vector-db-service-v2.json', // V2 OpenAPI spec
+            outputDir: 'api-docs/ICICLE Vector DB Service/v2', // V2 API docs location
+            sidebarOptions: {
+              groupPathsBy: "tag",
+            },
+          },
+          'icicle-vector-db-service-v1': {
+            specPath: 'api_config_files/icicle-vector-db-service-v1.json', // V1 OpenAPI spec
+            outputDir: 'api-docs/ICICLE Vector DB Service/v1', // V1 API docs location
             sidebarOptions: {
               groupPathsBy: "tag",
             },
@@ -262,9 +269,16 @@ const config = {
         id: 'openapi-icicle-embedding-service', // Plugin ID
         docsPluginId: 'api', // Associate it with API docs
         config: {
-          'icicle-embedding-service': {
-            specPath: 'api_config_files/icicle-embedding-service.json', // Path to OpenAPI spec
-            outputDir: 'api-docs/ICICLE Embedding Service', // API docs location
+          'icicle-embedding-service-v2': {
+            specPath: 'api_config_files/icicle-embedding-service-v2.json', // V2 OpenAPI spec
+            outputDir: 'api-docs/ICICLE Embedding Service/v2', // V2 API docs location
+            sidebarOptions: {
+              groupPathsBy: "tag",
+            },
+          },
+          'icicle-embedding-service-v1': {
+            specPath: 'api_config_files/icicle-embedding-service-v1.json', // V1 OpenAPI spec
+            outputDir: 'api-docs/ICICLE Embedding Service/v1', // V1 API docs location
             sidebarOptions: {
               groupPathsBy: "tag",
             },
