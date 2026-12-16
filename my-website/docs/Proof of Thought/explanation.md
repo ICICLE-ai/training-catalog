@@ -5,7 +5,7 @@ tags:
 title: "Proof of Thought: Explanation"
 sidebar_label: "Explanation"
 pagination_label: "Explanation"
-description: "Explanation for Proof of Thought. LLM-based reasoning using Z3 theorem proving with multiple backend support (SMT2 and JSON)."
+description: "Explanation for Proof of Thought. Proof of Thought combines language models with Z3 to generate and verify formal reasoning."
 ---
 # Explanation
 

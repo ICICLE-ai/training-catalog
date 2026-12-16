@@ -1,0 +1,7 @@
+{
+  "label": "LabelingCopilot",
+  "link": {
+    "type": "generated-index",
+    "description": "Labeling Copilot combines active-learning image retrieval, model-assisted annotation, and optional synthetic data generation in a local labeling workflow."
+  }
+}

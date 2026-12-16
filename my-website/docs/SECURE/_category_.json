@@ -1,0 +1,7 @@
+{
+  "label": "SECURE",
+  "link": {
+    "type": "generated-index",
+    "description": "Dataset storage, privacy tooling (differential privacy, location privacy, k-anonymity), local model training for collaborative learning, and…"
+  }
+}

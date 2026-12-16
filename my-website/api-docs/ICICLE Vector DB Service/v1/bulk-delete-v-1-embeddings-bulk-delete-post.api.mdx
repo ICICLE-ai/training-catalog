@@ -1,0 +1,72 @@
+---
+id: bulk-delete-v-1-embeddings-bulk-delete-post
+title: "Delete many embeddings in one collection"
+description: "By explicit ids, by topic/metadata predicate, or ``all``. Only the caller's points."
+sidebar_label: "Delete many embeddings in one collection"
+hide_title: true
+hide_table_of_contents: true
+api: eJy1V1FTIzcS/iuqecmGGBuopO7OqXtgwamQWxYOvJtcLZRHnmljBc1oTtIYHJf/+30tjT1js2xdtiov4JFa3a3ur79urRIvH1wy/JQsjoeCiinluSqxct9LcnKZVZVXpkyGyduloOdKq0x5oXLXE9Ol8KZS2aAgL3Pppags5SqTnnrCWJGmUus07YurUkN0TiLDAtlvnKiMKr3rJ73EVGQlW7jIYWNa68dJTpo8TRbHk9adSXenMs7jqKX/1uT8W5Mvk+EqyUzpqfT8U1bsZ1A7+N2x96vEZXMqJP+qLBv1ilw8Bp+yeMdV4pcVwQ/nLazChlde88JZK7XuJbh+MFMur2YI3SpRngr38jxEmwVprVxCXyGfL6Ls8dHR0bq3PVHWWifr+9biBWzsp2C0if82MDET0osCMRGssx+scl52Xdz37HXL43AYWmZKe7K7avaDV+aKnYvxyOOH1NcdKW9r2sbBTH9HGHcCu9Wwf9t/0fJwIXVNopLKOoBNFNJncyEfpCpxXYZUiz251EbmYqZI58l6/brJy+bIT/F6+2YvX9gogTLKgeeNsTTdmOuL9gJCWhKn788p/1FIoZXzd2X0vyCJ7TsOozCzu6QvcLcoX8qCXCUz6K/LnGzHSj9Ne8IZuKAcSqcsDRQixpYcB6M61LQgHS/shKvZa4fztSM7UTkq7zNpRlxQhB2oTo3RcK8Tn1Psc1BmstYop5nUjj4XT64/hYpn8uhUUQdJb1G056Fmb2Ktvgh23GUqoWeZefCEKUk4YmXGDnEbAJzjkKYB02k6SNOIS17dsMw/GWThwuxo6xgvhwVXIUERsydHR/xv14/bOssQ1lmtxU0jDF+/klKaBHyJTz5ARIDy1r2vIqBIhF0L4FN6CGjenDhvZHZMTHJ4Wu2cfAmA1pY4b8T38zZGYMXTnMpQIAG5esl89O/cytKL1qJ4AigtFWYBiE8pk4iOKE3TAsTMmkJwXXDQWA5lRyirU/0kUSIBfNCvA+ZhKqdKm2WBrAAlOH9+c3U9GV1ej/8zObt69250Nr64en8b8ND/0yjeJG4nKW20X0F2A5d1wN73Jycv0fVRapUH7IiRtcZ+PbRycIMK5bttObsC2mQ7u/9HA9hAJ5DDXr/a3PediQ4ymgr38CWkXiJV8oHa5ve6aAiGGPMud9WyqkNAti0wLDB+/XNHzed6iKdn/1nS76aXYxPdb+Q6CW1TFDP0eijOYwq+1GF+Ho+vXyiM+HCU1Vb5ZUjJb4djWSl3ODaPhLR/uuc2DPqfGx6GmjGnkn6Or8HieNDOQwOehw4jMBPWahdkXVBaW+AjmXtfDQcDXFnqORQN/47Z4EUZc1o1agp9xFRcVGEQ2Ph4yyCMsNrzdJsLLKKVJZw8NkoyDxzEXQ3fu6f4+ozvm3ZuGz3LotK0P4e1SAmT1qfN9/12smkl2iFlZxhZbxpdLHx2cGZ2wHV2cfZuJE4vxMfQa8QtYqgyEh+Pxen1xYtQNVIOf4BuUFYOtoIThBaPKUArYjpzhHWMwYeZKQBeUF6bsx/vSmYw19hhTRRIrQjaHEmLgDtuhgcHThVKS87CwUEP35eXN/HHfDm1Kj84uCvf5ATeEd+Jt5cnP3zLvfDg4JGWT8ZiW7wJqz3xpPxcmCrOZZDIrHHukMrMIFUsd/X+/W98+q7EpnGgX6xaTOXlI7zuizFKS8xI+prd5ZnF16BoMYPBUfmAOWfevyv59Gnt530cviUfHge7dP0mPf0w/nlyfTO6HY3Tb/viV24fpuwJwM9iACjz0BMwCWRUYdRJB8CT9vM/uP0PLLC1/CMNoUoHi5NBJis5VVox86WY0QhDkBS//DoWKnaliMYwiG2mKyiV7GTcwjGIvlSGO3NTQ6IYx+hlKILYqFitZzDDb71srn3hjA6FzncfSYxhfBSvnBbSMW7VfOkUv4GWSHYl8e6hvridYyvvyvbu4Gqmw3ITxvhKMrYX9HAo5FTHsSnELjRPM4v+UckdmOP0BPw0ggF7ygo80KDHNa5/RBDYJHvOcUBA4HZtLRLW55XjsIIsWuJ3XR7UPiI9If0Mctw8BI6jEZjOITaNMnb25qcz8Y/vf/ibSLt9Dk0LfhXfMR+kEaMSFRGcTRmaKdShBhfRQdTfSf+of8S0zLRYyEBCDc00Q2TBY0RbbpxbHib3Wnmnpjtvxr/odduwJHenQaUx2vAFAkGvGl7ndzcEOw/vXtLldlAe0zcLrlZT6eiD1es1L4NELbcR/FyAKDh0oYX0NjTMzQB8sGmQpT8MnZbF8SgJ5L03ePBQEE+cZlyDX5Tttqrrq9sxO948xQskEKtWPnEHxt9hEp7625diWMOwIsuHmmeFYRJ1BtauOS7dDvMYOkzzozPKIN8dD3ebTa+5CP/tzDq7R1ar2L8Q0I183Hr1xLbDRWlO6D28/h/oAvqv
+sidebar_class_name: "post api-method"
+info_path: api/ICICLE Vector DB Service/v1/icicle-ai-vector-service-v-1-api
+custom_edit_url: null
+tags: [API, CI4AI, AI4CI, Software, Release 2026-05, Release 2026-09, Release 2026-12]
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Delete many embeddings in one collection"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/v1/embeddings/bulk-delete"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+By explicit ids, by topic/metadata predicate, or ``all``. Only the caller's points.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+  children={"Request"}
+>
+</Heading>
+
+<ParamsDetails
+  parameters={undefined}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  title={"Body"}
+  body={{"content":{"application/json":{"schema":{"properties":{"collection":{"type":"string","title":"Collection"},"ids":{"anyOf":[{"items":{"type":"string"},"type":"array","maxItems":1000},{"type":"null"}],"title":"Ids","description":"Explicit embedding ids, at most 1000."},"topic":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Topic"},"filter":{"anyOf":[{"properties":{"conditions":{"additionalProperties":true,"type":"object","title":"Conditions","description":"Key-value pairs to match against the metadata payload field"}},"type":"object","title":"MetadataFilter","description":"Match against the nested ``metadata`` payload. Conditions are ANDed; a list\nvalue means \"any of\". Keys are namespaced under ``metadata.``, so this cannot\naddress top-level fields such as ``user_id``."},{"type":"null"}]},"all":{"type":"boolean","title":"All","default":false}},"type":"object","required":["collection"],"title":"BulkDeleteRequest","description":"Delete by exactly one selector: ``ids``, ``topic``/``filter``, or ``all=true``."}}},"required":true}}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  id={undefined}
+  label={undefined}
+  responses={{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"properties":{"user_id":{"type":"string","title":"User Id"},"collection":{"type":"string","title":"Collection"},"deleted":{"type":"integer","title":"Deleted"},"collection_dropped":{"type":"boolean","title":"Collection Dropped","description":"True when the underlying Qdrant collection was removed because no points from any user remained. Always false unless the deployment sets DROP_EMPTY_COLLECTIONS=true.","default":false}},"type":"object","required":["user_id","collection","deleted"],"title":"BulkDeleteResponse"}}}},"422":{"description":"Validation Error","content":{"application/json":{"schema":{"properties":{"detail":{"items":{"properties":{"loc":{"items":{"anyOf":[{"type":"string"},{"type":"integer"}]},"type":"array","title":"Location"},"msg":{"type":"string","title":"Message"},"type":{"type":"string","title":"Error Type"},"input":{"title":"Input"},"ctx":{"type":"object","title":"Context"}},"type":"object","required":["loc","msg","type"],"title":"ValidationError"},"type":"array","title":"Detail"}},"type":"object","title":"HTTPValidationError"}}}}}}
+>
+  
+</StatusCodes>
+
+
+      

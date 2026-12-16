@@ -1,0 +1,64 @@
+---
+id: healthz-healthz-get
+title: "Liveness"
+description: "Liveness"
+sidebar_label: "Liveness"
+hide_title: true
+hide_table_of_contents: true
+api: eJx1Ve9T20YQ/Vdu9AXiCJswzbR1P1HGbdyGNMUOZKZm0FlaowunO3F3siM8/O99exJgYMIHLO3tj7e77562SZDXPhn/l5QkdSiTyzSxNTkZlDXTIhn39rurh99rCkmaOPK1NZ4Quk2ODg/5pyCfO1VzJOJmTZ6T96tGi7PeGXG5NYFMYHdZ11rlsdDom+eYbeLzkirJT7VjGEF1FXyQoYlPoa0J2X1wylwjYVBBs2HWedynyZqcV126Hzmf9y7wvi2c7PD8yPnfziN90d+evdkTm5KMCCWJNeXBOuHxj4Q0fkOOilTsNcaRzEu51LQnLDzdRnkacuXcWe+vyOS2ILcDYGmtJml2EJywp5j0ni+BXJTEeUXMd9DnEw47NDfoRCgvlMEAtaYChVG5L2SX34A6LvO2UcDLNOgn/TTGxxG9RHz5BPBD5Mbjmu/57yXMj2pNBoRAngqALXOr41ItwbtxMuoZBosnx+WBZ5s0TjMLQ6jHo5G2udSl9WH8yyFI96oGH4uC1qRtXTHP7i85W944FdoZk6vj09eDuayVP5jbG9plCox/U4u8ynTU7wZuZMWnz6O4RWVWNob3g5ieTE8+TsTxVJx3hJihE5WTOH8njj9PXwE+f6KNvGbiFFgcCEhrqYfiRCv04IUn2GtHB7mt6iZQIahaUlFgu/63hWH++b5OJKBnSlYxmyfp0LYXy1YMBl5VSkuexWCQ4v309Kx7KNulU8VgsDD7BWGF4q34/fTo/RsBcIPBDbUb63As9qM1FRsVSmFjFxj4YPCMe+z3z6dPXzl6YXBovTIE6yMnh2JO34NYEbjGcCUuTWgMGluh4MRca+XL4cJw9HETyiGCZxS4CW62oFrblvcr9rPjL/MPV5/PJrPJPHszFBd8I61JBUjgWoHJ1VbBkb7nVIeFyR5olqUiG+FyFu1dFkeVjdZHo1zWcqm0YuHJhCEqgE78dTHHHYq1O04IAOQ9NAYvSCoZZHeEMLi+ToaeEd5gUcwmgVWi8ZWzVUwbmFLArdu+7am3Omoj9z6BhMTQPY9AXOScT7q51WXrIaNat1h2LaHcNBSzEkfFrm+6ANRcR3M/xk7nrUtjHh4FyxSfdrPjgsKuOnxkoAFxThvwp3eM3FNOUKGQx/fQe3X1jJznkLEE4Qo6LGzIlnfRgi06gv4DEKe9wXri+pnk6DwOjqcxcQ65MZs+GYM9++NE/PrT+59FtvsVwTcDuKq3/DXJOo5K3IgINmNqZki3I23j5Gh4ODxkMa6hKZWMUtBf9h29enZnH7UigMKjWksVvyNRpra9lj18Te9YJFmu2LTdLqWnL07f37P5tsGMYcfjGleSQfIbUvWyw+KHm4dKxzlzl4FL3XQy9eLTyTL3qKp/TuYQp/8BFgO4fg==
+sidebar_class_name: "get api-method"
+info_path: api/ICICLE Vector DB Service/v1/icicle-ai-vector-service-v-1-api
+custom_edit_url: null
+tags: [API, CI4AI, AI4CI, Software, Release 2026-05, Release 2026-09, Release 2026-12]
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Liveness"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/healthz"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Liveness
+
+<ParamsDetails
+  parameters={undefined}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  title={"Body"}
+  body={undefined}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  id={undefined}
+  label={undefined}
+  responses={{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"properties":{"status":{"type":"string","title":"Status"},"version":{"type":"string","title":"Version"},"qdrant":{"type":"string","title":"Qdrant","description":"'ok' when the vector store answered, 'unreachable' otherwise."},"cross_encoder":{"type":"boolean","title":"Cross Encoder","description":"Whether cross-encoder reranking is installed."}},"type":"object","required":["status","version","qdrant","cross_encoder"],"title":"HealthResponse"}}}}}}
+>
+  
+</StatusCodes>
+
+
+      

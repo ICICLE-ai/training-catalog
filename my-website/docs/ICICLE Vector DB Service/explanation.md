@@ -6,125 +6,111 @@ tags:
 title: "ICICLE Vector DB Service: Explanation"
 sidebar_label: "Explanation"
 pagination_label: "Explanation"
-description: "Explanation for ICICLE Vector DB Service. FastAPI + Qdrant vector storage and retrieval service for the ICICLE AI Tapis tenant."
+description: "Explanation for ICICLE Vector DB Service. Quickstart · Configuration · API · Architecture · Docs · Issues"
 ---
 # Explanation
 
 ## Architecture
 
-```
-                      ICICLE AI Vector Service
-                         ┌──────────────────────────────────────────────────┐
-                         │                                                  │
-  Client Request         │   FastAPI Application                            │
-  (X-Tapis-Token)        │                                                  │
-        |                │   ┌──────────┐    ┌───────────────────────────┐  │
-        v                │   │  Auth    │    │   CRUD Layer              │  │
-  ┌──────────┐           │   │  (JWKS)  │    │                           │  │
-  │  POST    │──────────>│   │          │───>│  user_id extracted        │  │
-  │ /v1/embed│           │   │ Verify   │    │  from JWT token           │  │
-  │  dings   │           │   │ JWT sig  │    │                           │  │
-  └──────────┘           │   │ Check    │    └───────────┬───────────────┘  │
-                         │   │ expiry   │                │                  │
-                         │   │ Validate │                v                  │
-                         │   │ tenant   │    ┌───────────────────────────┐  │
-                         │   └──────────┘    │  Qdrant Vector DB         │  │
-                         │                   │                           │  │
-                         │                   │  ┌─────────────────────┐  │  │
-                         │                   │  │ Collection:"biology"│  │  │
-                         │                   │  │                     │  │  │
-                         │                   │  │  topic:"human"      │  │  │
-                         │                   │  │  ┌───────────────┐  │  │  │
-                         │                   │  │  │ alice, vec_1  │  │  │  │
-                         │                   │  │  │ bob,   vec_2  │  │  │  │ 
-                         │                   │  │  └───────────────┘  │  │  │
-                         │                   │  │                     │  │  │
-                         │                   │  │  topic:"plant"      │  │  │
-                         │                   │  │  ┌───────────────┐  │  │  │
-                         │                   │  │  │ alice, vec_3  │──┼──┼──┼──> HNSW Index
-                         │                   │  │  │ bob,   vec_4  │  │  │  │   (Cosine Similarity)
-                         │                   │  │  └───────────────┘  │  │  │
-                         │                   │  │                     │  │  │
-                         │                   │  │  topic: null        │  │  │
-                         │                   │  │  ┌───────────────┐  │  │  │
-                         │                   │  │  │ alice, vec_5  │  │  │  │
-                         │                   │  │  └───────────────┘  │  │  │
-                         │                   │  └─────────────────────┘  │  │
-                         │                   │                           │  │
-                         │                   │  ┌─────────────────────┐  │  │
-                         │                   │  │Collection:"chemistry│  │  │
-                         │                   │  │  topic:"organic"    │  │  │
-                         │                   │  │  topic:"inorganic"  │  │  │
-                         │                   │  └─────────────────────┘  │  │
-                         │                   └───────────────────────────┘  │
-                         └──────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+    C[Clients] -- JWT --> API["FastAPI<br/>v2 (+ deprecated v1)"]
+    API --> S[Services]
+    S --> VS{{VectorStore interface}}
+    VS --> Q[(Qdrant)]
+    S --> P[[CPU pool<br/>BM25 · MMR · ONNX cross-encoder]]
+    S -. optional .-> R[(Reranker service<br/>TEI · vLLM · Infinity)]
 ```
 
-### How Collections and Topics Work
+- Routes call services.
+- Services depend only on the `VectorStore` interface, so another database is one adapter plus a passing contract test.
+- CPU-heavy work runs in a bounded thread pool, so it never blocks the event loop.
+- By default the image runs two uvicorn workers.
 
-```
-  collection = Qdrant collection (broad domain, has its own HNSW index)
-  topic      = optional sub-category (payload filter within a collection)
-  user_id    = data isolation (payload filter, from JWT)
+More in [docs/architecture.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/architecture.md).
 
-  ┌──────────────────────────────────────────────────────────────┐
-  │  Collection: "biology"                                       │
-  │                                                              │
-  │  topic:"human"    topic:"plant"    topic:"animal"   no topic │
-  │  ┌──────────┐     ┌──────────┐     ┌──────────┐   ┌───────┐  │
-  │  │alice v1  │     │alice v3  │     │bob   v5  │   │alice  │  │
-  │  │bob   v2  │     │bob   v4  │     │alice v6  │   │v7     │  │
-  │  └──────────┘     └──────────┘     └──────────┘   └───────┘  │
-  │                                                              │
-  │  alice searches collection="biology":                        │
-  │    -> finds v1, v3, v6, v7  (all her vectors, all topics)    │
-  │                                                              │
-  │  alice searches collection="biology", topic="plant":         │
-  │    -> finds v3 only  (her vectors in "plant" topic)          │
-  │                                                              │
-  │  bob's data is always invisible to alice.                    │
-  └──────────────────────────────────────────────────────────────┘
-```
+## Design choices
 
-## Search Algorithms
+| Choice | Why | Trade-off / when to change |
+|---|---|---|
+| A stateless service in front of the vector database | Adds per-user isolation, shared-collection roles, hybrid search and reranking from your login tokens. Qdrant alone has one key that sees all data | One extra hop (a few ms). Scale the service and the database separately |
+| The database behind an interface (`VectorStore`) | Swapping Qdrant for another database is one adapter plus a passing contract test | Features a database lacks fall back to the service or answer `501` |
+| One physical collection per user and name | Strong isolation; deleting a user's data is dropping their collections | Many users × collections strains Qdrant; then move to one collection with a tenant field |
+| Clients send vectors; the service never embeds | Any embedding model works, and no GPU is needed here | Shared collections must declare the clients' model and dimension |
+| Reranker in-process on CPU (ONNX) by default | No extra service, no network, runs anywhere; small models are fast on a shortlist | Each worker loads its own copy. Use an external reranker for GPUs, big models or heavy traffic |
+| Cheap math (BM25, MMR, RRF) stays in-process | Milliseconds of work; a network hop would cost more | — |
+| CPU work in a bounded thread pool | The event loop keeps serving while models run | Pool size = CPU limit ÷ workers, set automatically |
+| `WEB_CONCURRENCY` workers (default 2) | A second event loop uses another core for parsing and validation | Memory: every worker holds its own models. Start with 1, measure, then try 2 |
+| All configuration from env; auth by preset | One image deploys anywhere without code changes | Misconfiguration fails at startup, not at request time |
+| English only (BM25, rerank models) | Matches the models shipped | Other languages need other models |
 
+## How user isolation works
 
-| Operation                   | Algorithm                                                                                                        | Description                                                                                                                                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Indexing**                | [HNSW](https://arxiv.org/abs/1603.09320) (Hierarchical Navigable Small World)                                    | Qdrant builds an HNSW graph index per collection. This provides approximate nearest neighbor (ANN) search in logarithmic time, even over millions of vectors.                                            |
-| **Similarity metric**       | **Cosine Similarity**                                                                                            | Measures the angle between two vectors. Score of 1.0 = identical direction, 0.0 = orthogonal. Configured per collection via `Distance.COSINE`.                                                           |
-| **Retrieve**                | HNSW + Cosine                                                                                                    | Finds the `top_k` most similar vectors to the query embedding using the HNSW index with cosine distance. Payload filters (`user_id`, `topic`, `metadata`) are applied during the search, not after.      |
-| **Rerank (MMR)**            | [Maximal Marginal Relevance](https://www.cs.cmu.edu/~jgc/publication/The_Use_MMR_Diversity_Based_LTMIR_1998.pdf) | Balances **relevance** (similarity to query) with **diversity** (dissimilarity between selected results). The `lambda` parameter controls the trade-off: `1.0` = pure relevance, `0.0` = pure diversity. |
-| **Rerank (cosine_rescore)** | Cosine re-scoring                                                                                                | Simply re-sorts the fetched candidates by cosine similarity score and returns the top_k.                                                                                                                 |
+- **Identity comes only from the signed token**, verified against a configured issuer. A `user_id` sent in a request body is ignored.
+- **Personal collections are physically separate.** `alice` + `biology` is stored as `alice_<hash>__biology`. The hash covers both tenant and username, so two users can never share a collection.
+- **Every query is also pinned to the caller** (`user_id = caller`) as defence in depth. That rule is built in exactly one function, and caller filters can only narrow results, never widen them.
+- **Other users' ids answer `404`**, the same as missing ones, so nobody can tell what exists.
+- **Shared collections live under a reserved prefix** that no user namespace can produce. Readers, editors and admins are enforced in one module.
+- **Logs never contain user information.** That covers usernames, collection names, query text and IPs. Tests enforce it.
 
+## Why v2
 
-### Search Flow
+- Hybrid and keyword search need query text, with different required fields per mode, and reranking belongs inside the same call.
+- Fitting that into `/v1/retrieve` and `/v1/rerank` would have changed what their fields mean and broken existing clients.
+- So `/v2` is a new strict contract with RFC 9457 errors, and `/v1` stays as deprecated adapters over the same code.
 
-```
-  Query Embedding ──>  HNSW Index Lookup  ──>  Payload Filters   ──>  Results
-  [0.12, -0.34, ...]   (ANN search,           user_id = "alice"      top_k sorted
-                         cosine distance,       + topic = "plant"      by similarity
-                         within collection)     + metadata filters
-                              |
-                              v
-                    Optional: Rerank
-                    ┌─────────────────────────┐
-                    │  MMR: fetch_k=50        │
-                    │  Select top_k=5 that    │
-                    │  maximize relevance +   │
-                    │  diversity              │
-                    └─────────────────────────┘
-```
+The migration table is in [docs/api.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/api.md#migrating-from-v1).
 
-## Design Decisions
+---
 
-- **Collection = broad domain**: Each domain (e.g. `biology`, `chemistry`) gets its own Qdrant collection with its own HNSW index. Similarity search only traverses vectors in the same domain, resulting in higher relevance and faster queries.
-- **Topic = optional sub-category**: Topics (e.g. `human`, `plant`, `organic`) are payload fields within a collection. They allow narrowing search results without creating separate collections. A collection can have embeddings with different topics, or no topic at all.
-- **User isolation via payload filter**: Collections are shared across all users, but every query automatically filters by `user_id` (extracted from the JWT). Users never see each other's data.
-- **No server-side embedding**: Clients provide pre-computed vectors. This keeps the service model-agnostic and lightweight — any embedding model works. The vector dimension is set per collection by the first embedding stored.
-- **Dynamic vector dimensions**: There is no global `VECTOR_DIM` setting. Each collection's dimension is determined by the first embedding stored in it (e.g. 768 for Gemini, 1024 for NVIDIA NVClip, 4096 for NV-Embed-v1). All subsequent embeddings in the same collection must match that dimension — Qdrant enforces this automatically. The `embedding_model` field is required so the model that produced each vector is always tracked.
-- **Metadata filtering at search time**: Qdrant applies payload filters during the HNSW traversal (not as a post-filter), so filtered searches remain efficient even on large collections.
-- **Auth boundary**: JWKS-validated Tapis JWTs are the sole security gate. CORS is open by default (`*`) since the token is what matters, not the origin.
-- **Update/Delete require collection**: Since Qdrant doesn't support global ID lookups across collections, the `collection` query param is required on update/delete to enable a direct O(1) lookup by embedding ID.
+# Reference
 
-> **Data storage notice:** Text chunks, metadata, and embeddings are stored **as-is** in Qdrant without encryption at rest. The service relies on JWT-based user isolation and network-level security (internal pod-to-pod communication) to protect data. If your use case requires encryption at rest, configure it at the Qdrant storage layer or the underlying volume/disk level.
+## API endpoints
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/v2/search` | yes | Search: `similarity`, `mmr`, `hybrid` or `keyword`, optional `rerank` |
+| `GET` | `/v2/collections` | yes | List collections you can read (personal and shared) |
+| `DELETE` | `/v2/collections?confirm=true` | yes | Delete everything you own (shared data untouched) |
+| `GET` | `/v2/collections/{c}` | yes | Inspect one collection |
+| `DELETE` | `/v2/collections/{c}` | yes | Delete one collection (shared: admins only) |
+| `POST` | `/v2/collections/{c}/embeddings` | yes | Add embeddings (batch) |
+| `GET` | `/v2/collections/{c}/embeddings` | yes | Page through embeddings |
+| `GET` · `PATCH` · `DELETE` | `/v2/collections/{c}/embeddings/{id}` | yes | Read / update / delete one embedding |
+| `POST` | `/v2/collections/{c}/embeddings:delete` | yes | Delete by ids, filter, or all |
+| `GET` | `/v2/capabilities` | no | Modes, rerank models, store features, limits, auth header |
+| `GET` | `/healthz` · `/readyz` | no | Liveness · readiness |
+| | `/v1/*` | yes | **Deprecated**, still served. See [docs/api.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/api.md#versioning) |
+
+Errors on `/v2` are RFC 9457 `application/problem+json` with a stable `code`.
+
+## Configuration at a glance
+
+Only `QDRANT_URL` is always required. Every variable, with defaults: [docs/configuration.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/configuration.md).
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `QDRANT_URL` / `QDRANT_API_KEY` | — / none | Vector store |
+| `AUTH_PRESET` | `none` | `none`, `oidc` or `tapis` |
+| `AUTH_ISSUER` / `AUTH_JWKS_URL` | — / discovered | Token issuer (required for `oidc`/`tapis`) |
+| `AUTH_TENANTS` | — | Accepted tenants (required for `tapis`) |
+| `AUTH_HEADERS` | from preset | Token headers, e.g. `X-Tapis-Token,Authorization` |
+| `RERANK_BACKEND` | `onnx` | `onnx` (in-process), `tei` or `cohere` (remote, needs `RERANK_URL`) |
+| `RERANK_MODEL` | `Xenova/ms-marco-MiniLM-L-6-v2` | Default cross-encoder |
+| `RERANK_PRELOAD` | `false` | Load the reranker at startup |
+| `SHARED_COLLECTIONS` | none | Shared collections (JSON), see above |
+| `WEB_CONCURRENCY` | `2` | Uvicorn workers; start with `1` and measure |
+| `ALLOWED_ORIGINS` | `*` | Browser origins (CORS) |
+| `LOG_FORMAT` / `LOG_LEVEL` | `text` / `INFO` | Logging |
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/api.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/api.md) | Every endpoint, request and response fields, error codes, v1 → v2 migration |
+| [docs/search.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/search.md) | Retrieval modes, reranking, models, filters, tuning |
+| [docs/configuration.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/configuration.md) | Every environment variable |
+| [docs/shared-collections.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/shared-collections.md) | Declaring and managing shared collections |
+| [docs/architecture.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/architecture.md) | Components, layers, request flow, adding a vector store |
+| [docs/operations.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/operations.md) | Running, sizing, probes, logging, upgrading |
+| [openapi.json](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/openapi.json) | Machine-readable API schema; served live at `/openapi.json`, Swagger UI at `/docs` |

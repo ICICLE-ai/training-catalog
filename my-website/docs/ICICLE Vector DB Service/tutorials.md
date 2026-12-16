@@ -6,81 +6,70 @@ tags:
 title: "ICICLE Vector DB Service: Tutorials"
 sidebar_label: "Tutorials"
 pagination_label: "Tutorials"
-description: "Tutorials for ICICLE Vector DB Service. FastAPI + Qdrant vector storage and retrieval service for the ICICLE AI Tapis tenant."
+description: "Tutorials for ICICLE Vector DB Service. Quickstart · Configuration · API · Architecture · Docs · Issues"
 ---
 # Tutorials
 
-## Quickstart
+## Quickstart: run it and search in five minutes
 
-### Prerequisites
+You need Docker and an access token (for ICICLE AI, see [How to get your access token](./how-to.md#how-to-get-your-access-token)).
 
-- Python 3.13+
-- Docker (for local Qdrant)
-- A valid ICICLE AI Tapis access token
-
-### Step 1: Start Qdrant
+**1. Start Qdrant**
 
 ```bash
-docker run --name qdrant -p 6333:6333 -p 6334:6334 -d qdrant/qdrant
+docker run -d --name qdrant -p 6333:6333 qdrant/qdrant
 ```
 
-### Step 2: Configure Environment
+**2. Configure.** Copy the template and fill in your values. Only `QDRANT_URL` is required:
 
 ```bash
 cp .env.example .env
 ```
 
-
-| Variable          | Required | Description                                                    |
-| ----------------- | -------- | -------------------------------------------------------------- |
-| `QDRANT_URL`      | yes      | Qdrant server URL (append `:443` if behind HTTPS proxy)        |
-| `QDRANT_API_KEY`  | no       | Qdrant API key (if auth is enabled)                            |
-| `APP_ENV`         | no       | `dev` or `prod`                                                |
-| `TAPIS_ISSUER`    | yes      | JWT issuer to validate (`https://icicleai.tapis.io/v3/tokens`) |
-| `TAPIS_JWKS_URL`  | yes      | JWKS endpoint for token signature verification                 |
-| `TAPIS_TENANT_ID` | yes      | Allowed Tapis tenant (`icicleai`)                              |
-| `ALLOWED_ORIGINS` | no       | JSON array of CORS origins. Defaults to `["*"]` (allow all).   |
-| `DROP_EMPTY_COLLECTIONS` | no | `true` lets an emptied collection be dropped. Defaults to `false`; see [How User Isolation Works](#how-user-isolation-works). |
-
-**Cross-encoder reranking** (all optional — the service runs fine without them):
-
-
-| Variable                 | Default                                                          | Description                                                            |
-| ------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `RERANK_MODEL`           | `BAAI/bge-reranker-base`                                         | Model used when a request does not name one                            |
-| `RERANK_ALLOWED_MODELS`  | `["BAAI/bge-reranker-base","cross-encoder/ms-marco-MiniLM-L-6-v2"]` | JSON array. A request may only select a model from this list           |
-| `RERANK_PRELOAD`         | `false`                                                          | Load the default model at startup instead of on first use              |
-| `RERANK_THREADS`         | `0`                                                              | Torch intra-op threads. **Set this explicitly.** `0` lets torch read `nproc`, which in a container reports the *host's* CPU count, not the cgroup quota — oversubscribing threads and causing heavy throttling. Match it to the pod's actual CPU limit. |
-| `RERANK_MAX_CANDIDATES`  | `128`                                                            | Hard cap on candidates scored per request                              |
-| `RERANK_MAX_LENGTH`      | `512`                                                            | Token truncation length for each (query, passage) pair                 |
-
-
-
-### Step 3: Install and Run
-
 ```bash
-uv venv
-source .venv/bin/activate
-uv pip install -e .
-uvicorn src.app.main:app --reload --host 0.0.0.0 --port 8000
+QDRANT_URL=http://host.docker.internal:6333
+
+# Auth (optional): your identity provider's issuer
+AUTH_PRESET=oidc
+AUTH_ISSUER=<your issuer URL>
+AUTH_AUDIENCE=<your API audience>
 ```
 
-### Step 4: Verify
+Without `AUTH_PRESET` the service runs **without authentication** and logs a warning; use that only on a trusted network. Tapis deployments use `AUTH_PRESET=tapis` (see [How to configure authentication](./how-to.md#how-to-configure-authentication)). Every variable is listed in [docs/configuration.md](https://github.com/ICICLE-ai/icicle-ai-vector-service/blob/main/docs/configuration.md).
+
+**3. Run the service**
 
 ```bash
-curl http://localhost:8000/healthz
-# {"status":"ok","version":"1.0.0","qdrant":"ok","cross_encoder":true}
+docker run --env-file .env -p 8000:8000 ghcr.io/icicle-ai/icicle-ai-vector-service:latest
+curl localhost:8000/readyz        # {"ready": true}
 ```
 
-`cross_encoder` reports whether cross-encoder reranking is available.
+Interactive API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-### Step 5 (optional): Enable cross-encoder reranking
-
-Cross-encoder reranking needs PyTorch, which is not installed by default:
+**4. Store two passages.** Use your own embedding model; three dimensions keep the example short.
 
 ```bash
-uv pip install -e ".[rerank]" --extra-index-url https://download.pytorch.org/whl/cpu
+export TOKEN=...   # your access token
+curl -s -X POST localhost:8000/v2/collections/biology/embeddings \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"items": [
+        {"embedding": [0.9, 0.1, 0.0], "chunks": ["Photosynthesis turns light into chemical energy."], "embedding_model": "demo"},
+        {"embedding": [0.1, 0.9, 0.0], "chunks": ["Mitosis produces two identical daughter cells."], "embedding_model": "demo"}
+      ]}'
 ```
 
-The CPU wheel index matters: the default PyPI `torch` wheel bundles roughly
-2.5GB of CUDA libraries that are dead weight on a CPU-only deployment.
+**5. Search** by meaning, by keyword, or both:
+
+```bash
+curl -s localhost:8000/v2/search -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"collection": "biology", "mode": "hybrid", "query_embedding": [0.8, 0.2, 0.0], "query_text": "light energy", "top_k": 1}'
+```
+
+The first passage comes back with its score, text, metadata and timestamps.
+
+## Local development
+
+```bash
+uv venv && uv pip install -e ".[dev]"
+uvicorn src.app.main:app --reload     # reads .env from the working directory
+```

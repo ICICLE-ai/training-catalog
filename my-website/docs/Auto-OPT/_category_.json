@@ -1,0 +1,7 @@
+{
+  "label": "Auto-OPT",
+  "link": {
+    "type": "generated-index",
+    "description": "This is an entry point for AutoDL. This service automates the development of deep learning pipelines through optimization proceses for tabular datasets."
+  }
+}

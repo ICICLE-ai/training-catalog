@@ -6,10 +6,11 @@ tags:
   - Release 2026-05
   - Release 2026-10
   - Release 2026-11
+  - Release 2026-12
 ---
 # Smart Labeling Service for Object Detection
 
-A 7-step HPC-backed pipeline for few-shot object detection — from interactive image annotation through class support generation, proposal visualization, and Tapis-powered job execution — built to work across any research domain. Also includes a dedicated **Semantic Segmentation** pipeline for polygon and pixel-mask annotation with SAM3-assisted labeling.
+An HPC-backed pipeline for object detection with two workflows: the 7-step **Class supports** approach and **ProtoRCD**, which combines SAM3 proposals, image embeddings, and human-in-the-loop triage. Also includes a dedicated **Semantic Segmentation** pipeline for polygon and pixel-mask annotation with SAM3-assisted labeling.
 
 <div align="center">
 
@@ -29,6 +30,7 @@ A 7-step HPC-backed pipeline for few-shot object detection — from interactive 
 ## Project documentation
 
 - [setup.md](https://github.com/ICICLE-ai/smart_labeler/blob/main/setup.md) — running the client and server locally
+- [docs/LOCAL.md](https://github.com/ICICLE-ai/smart_labeler/blob/main/docs/LOCAL.md) — Smart Labeler Local: the ProtoRCD pipeline on your own computer, without Tapis (jobs on your GPU or on an HPC cluster over SSH)
 - [CONTRIBUTING.md](https://github.com/ICICLE-ai/smart_labeler/blob/main/CONTRIBUTING.md) — how to contribute and what a pull request should contain
 - [docs/TESTING.md](https://github.com/ICICLE-ai/smart_labeler/blob/main/docs/TESTING.md) — how a change is verified before merge and before deployment
 - [docs/user-tests/](https://github.com/ICICLE-ai/smart_labeler/blob/main/docs/user-tests) — the manual test record

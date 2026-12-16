@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ICICLE AI Vector Service",
-    "description": "Vector storage and retrieval service for the ICICLE AI tenant. Clients provide\ntheir own pre-computed embeddings; the service handles storage, filtered search\nand reranking.\n\n**Collections** are broad domains (e.g. `biology`, `chemistry`), each backed by\nits own Qdrant collection and HNSW index. **Topics** are optional sub-categories\nwithin a collection (e.g. `human`, `plant`).\n\n**User isolation.** Every request is authenticated with a Tapis access token via\nthe `X-Tapis-Token` header, and `user_id` is taken from the token's\n`tapis/username` claim — never from the request body. Each user's collections are\nseparate Qdrant collections, so users cannot see or affect each other's data, and\neach user chooses their own embedding model and vector dimension per collection.\n",
-    "version": "1.0.0"
+    "description": "Vector storage and retrieval. Clients send pre-computed embeddings;\nthe service stores them and searches by **similarity**, **MMR**, **hybrid**\n(dense + BM25) or **keyword** (BM25), with optional **cross-encoder** (ONNX) or\n**cosine** reranking. Text features are tuned for English.\n\n**Auth.** Set by the deployment (`AUTH_PRESET`). When on, every endpoint except\n`/healthz`, `/readyz` and `/v2/capabilities` needs a JWT in the header listed under\n`auth.headers` in `/v2/capabilities`. The username comes from the token only.\n\n**Isolation.** Each user's collections are physically separate. Shared collections,\ndeclared by the operator, are readable by every user of the tenant and writable by\ntheir editors.\n\n**Versions.** `/v2` is current. `/v1` is deprecated and kept for compatibility.\nErrors on `/v2` are RFC 9457 `application/problem+json` with a stable `code`.\n",
+    "version": "2.0.0"
   },
   "paths": {
     "/healthz": {
@@ -11,9 +11,8 @@
         "tags": [
           "health"
         ],
-        "summary": "Health Check",
-        "description": "Liveness/readiness probe. The only endpoint that needs no token.",
-        "operationId": "health_check_healthz_get",
+        "summary": "Liveness",
+        "operationId": "healthz_healthz_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -28,22 +27,576 @@
         }
       }
     },
-    "/v1/embeddings": {
+    "/readyz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness: 200 only when the store answers",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/search": {
       "post": {
         "tags": [
-          "embeddings"
+          "search"
         ],
-        "summary": "Store an embedding",
-        "operationId": "store_embedding_v1_embeddings_post",
+        "summary": "Search a collection (similarity, mmr, hybrid or keyword)",
+        "description": "Stage one finds candidates by `mode`; `mmr` then diversifies; an optional\n`rerank` stage reorders. Text features (keyword, hybrid, cross-encoder) are\ntuned for English.",
+        "operationId": "search_v2_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SimilarityQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MmrQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HybridQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/KeywordQuery"
+                  }
+                ],
+                "title": "Payload"
+              },
+              "examples": {
+                "similarity": {
+                  "summary": "Dense similarity",
+                  "value": {
+                    "collection": "biology",
+                    "mode": "similarity",
+                    "query_embedding": [
+                      0.12,
+                      -0.03,
+                      0.88
+                    ],
+                    "top_k": 5
+                  }
+                },
+                "mmr": {
+                  "summary": "Diverse results (MMR)",
+                  "value": {
+                    "collection": "biology",
+                    "mode": "mmr",
+                    "query_embedding": [
+                      0.12,
+                      -0.03,
+                      0.88
+                    ],
+                    "top_k": 5,
+                    "fetch_k": 50,
+                    "lambda": 0.7
+                  }
+                },
+                "hybrid": {
+                  "summary": "Hybrid (dense + BM25) with cross-encoder rerank",
+                  "value": {
+                    "collection": "shared_docs",
+                    "mode": "hybrid",
+                    "query_embedding": [
+                      0.12,
+                      -0.03,
+                      0.88
+                    ],
+                    "query_text": "CRISPR off-target effects",
+                    "top_k": 5,
+                    "rerank": {
+                      "method": "cross_encoder",
+                      "fetch_k": 50
+                    }
+                  }
+                },
+                "keyword": {
+                  "summary": "Keyword (BM25) with filters",
+                  "value": {
+                    "collection": "biology",
+                    "mode": "keyword",
+                    "query_text": "gene therapy",
+                    "top_k": 10,
+                    "filter": {
+                      "topic": "human",
+                      "created_after": "2026-01-01T00:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (e.g. `confirmation_required`, `rerank_model_not_allowed`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong tenant, or `shared_read_only` / `shared_admin_only`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vector_dimension_mismatch`, `embedding_model_mismatch` or `sparse_index_missing`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "`capability_not_supported` by the configured vector store.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`unavailable` (e.g. cross-encoder not installed).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ]
+      }
+    },
+    "/v2/collections": {
+      "get": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "List collections you can read",
+        "operationId": "list_collections_v2_collections_get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
-            "name": "X-Tapis-Token",
-            "in": "header",
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "personal",
+                "shared"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Scope"
+            }
+          },
+          {
+            "name": "detail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "basic",
+                "full"
+              ],
+              "type": "string",
+              "description": "'full' adds topics and embedding models.",
+              "default": "basic",
+              "title": "Detail"
+            },
+            "description": "'full' adds topics and embedding models."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Delete everything you own in your personal collections",
+        "operationId": "purge_v2_collections_delete",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Must be true. Shared collections are never touched.",
+              "default": false,
+              "title": "Confirm"
+            },
+            "description": "Must be true. Shared collections are never touched."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (e.g. `confirmation_required`, `rerank_model_not_allowed`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/collections/{collection}": {
+      "get": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Get one collection",
+        "operationId": "get_collection_v2_collections__collection__get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "X-Tapis-Token"
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionSummary"
+                }
+              }
             }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Delete a collection (shared: admins only; emptied, never dropped)",
+        "operationId": "delete_collection_v2_collections__collection__delete",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong tenant, or `shared_read_only` / `shared_admin_only`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/collections/{collection}/embeddings": {
+      "post": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Add embeddings (batch). Creates a personal collection on first use.",
+        "operationId": "add_embeddings_v2_collections__collection__embeddings_post",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
           }
         ],
         "requestBody": {
@@ -51,7 +604,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EmbeddingCreate"
+                "$ref": "#/components/schemas/EmbeddingBatch"
               }
             }
           }
@@ -62,7 +615,598 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EmbeddingRecord"
+                  "$ref": "#/components/schemas/EmbeddingBatchResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong tenant, or `shared_read_only` / `shared_admin_only`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vector_dimension_mismatch`, `embedding_model_mismatch` or `sparse_index_missing`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Page through embeddings (no vectors)",
+        "operationId": "list_embeddings_v2_collections__collection__embeddings_get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "next_cursor from the previous page",
+              "title": "Cursor"
+            },
+            "description": "next_cursor from the previous page"
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Topic"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbeddingPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/collections/{collection}/embeddings:delete": {
+      "post": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Delete embeddings by ids, by filter, or all",
+        "operationId": "delete_embeddings_v2_collections__collection__embeddings_delete_post",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteSelector"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong tenant, or `shared_read_only` / `shared_admin_only`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/collections/{collection}/embeddings/{embedding_id}": {
+      "get": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Get one embedding",
+        "operationId": "get_embedding_v2_collections__collection__embeddings__embedding_id__get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "embedding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Embedding Id"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__app__schemas__v2__embeddings__EmbeddingRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Update an embedding (partial)",
+        "operationId": "patch_embedding_v2_collections__collection__embeddings__embedding_id__patch",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "embedding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Embedding Id"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbeddingPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__app__schemas__v2__embeddings__EmbeddingRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong tenant, or `shared_read_only` / `shared_admin_only`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`vector_dimension_mismatch`, `embedding_model_mismatch` or `sparse_index_missing`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "collections"
+        ],
+        "summary": "Delete an embedding",
+        "operationId": "delete_embedding_v2_collections__collection__embeddings__embedding_id__delete",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "embedding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Embedding Id"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Your collection name, or a shared collection's name.",
+              "title": "Collection"
+            },
+            "description": "Your collection name, or a shared collection's name."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, expired or invalid token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong tenant, or `shared_read_only` / `shared_admin_only`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`collection_not_found` or `embedding_not_found`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error` (field errors in `errors[]`) or `invalid_collection_name`.",
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/capabilities": {
+      "get": {
+        "tags": [
+          "capabilities"
+        ],
+        "summary": "Search modes, rerankers, store features, limits",
+        "operationId": "capabilities_v2_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/embeddings": {
+      "post": {
+        "tags": [
+          "v1: embeddings"
+        ],
+        "summary": "Store an embedding",
+        "operationId": "store_embedding_v1_embeddings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbeddingCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/src__app__schemas__v1__embeddings__EmbeddingRecord"
                 }
               }
             }
@@ -80,7 +1224,7 @@
         },
         "security": [
           {
-            "TapisToken": []
+            "X-Tapis-Token": []
           }
         ]
       }
@@ -88,31 +1232,20 @@
     "/v1/embeddings/bulk-delete": {
       "post": {
         "tags": [
-          "embeddings"
+          "v1: embeddings"
         ],
         "summary": "Delete many embeddings in one collection",
-        "description": "Delete by explicit ids, by topic/metadata predicate, or everything in the collection.\n\nUses POST rather than DELETE because the selector is a request body, which\nDELETE cannot carry portably. Only the caller's own points are ever removed.",
+        "description": "By explicit ids, by topic/metadata predicate, or ``all``. Only the caller's points.",
         "operationId": "bulk_delete_v1_embeddings_bulk_delete_post",
-        "parameters": [
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BulkDeleteRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -138,7 +1271,7 @@
         },
         "security": [
           {
-            "TapisToken": []
+            "X-Tapis-Token": []
           }
         ]
       }
@@ -146,10 +1279,15 @@
     "/v1/embeddings/{embedding_id}": {
       "get": {
         "tags": [
-          "embeddings"
+          "v1: embeddings"
         ],
         "summary": "Get one embedding",
         "operationId": "read_embedding_v1_embeddings__embedding_id__get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "embedding_id",
@@ -170,15 +1308,6 @@
               "title": "Collection"
             },
             "description": "Collection the embedding belongs to"
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
           }
         ],
         "responses": {
@@ -187,7 +1316,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EmbeddingRecord"
+                  "$ref": "#/components/schemas/src__app__schemas__v1__embeddings__EmbeddingRecord"
                 }
               }
             }
@@ -202,19 +1331,19 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       },
       "put": {
         "tags": [
-          "embeddings"
+          "v1: embeddings"
         ],
         "summary": "Update an embedding",
         "operationId": "update_user_embedding_v1_embeddings__embedding_id__put",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "embedding_id",
@@ -235,15 +1364,6 @@
               "title": "Collection"
             },
             "description": "Collection the embedding belongs to"
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
           }
         ],
         "requestBody": {
@@ -262,7 +1382,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EmbeddingRecord"
+                  "$ref": "#/components/schemas/src__app__schemas__v1__embeddings__EmbeddingRecord"
                 }
               }
             }
@@ -277,19 +1397,19 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       },
       "delete": {
         "tags": [
-          "embeddings"
+          "v1: embeddings"
         ],
         "summary": "Delete an embedding",
         "operationId": "delete_user_embedding_v1_embeddings__embedding_id__delete",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "embedding_id",
@@ -310,15 +1430,6 @@
               "title": "Collection"
             },
             "description": "Collection the embedding belongs to"
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
           }
         ],
         "responses": {
@@ -342,21 +1453,21 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       }
     },
     "/v1/collections": {
       "get": {
         "tags": [
-          "collections"
+          "v1: collections"
         ],
         "summary": "List your collections",
         "operationId": "list_collections_v1_collections_get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "detail",
@@ -368,11 +1479,11 @@
                 "full"
               ],
               "type": "string",
-              "description": "'basic' returns names, point counts and dimensions. 'full' also derives topics and embedding models, at two extra Qdrant calls per collection.",
+              "description": "'basic': names, point counts, dimensions. 'full': also topics and embedding models (two extra store calls per collection).",
               "default": "basic",
               "title": "Detail"
             },
-            "description": "'basic' returns names, point counts and dimensions. 'full' also derives topics and embedding models, at two extra Qdrant calls per collection."
+            "description": "'basic': names, point counts, dimensions. 'full': also topics and embedding models (two extra store calls per collection)."
           },
           {
             "name": "limit",
@@ -400,15 +1511,6 @@
               "title": "Offset"
             },
             "description": "Collections to skip"
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
           }
         ],
         "responses": {
@@ -432,20 +1534,19 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       },
       "delete": {
         "tags": [
-          "collections"
+          "v1: collections"
         ],
         "summary": "Delete ALL your embeddings across every collection",
-        "description": "Irreversible: removes every point the caller owns, in every collection.\n\nOther users' data is untouched. Requires ``?confirm=true`` so that a stray\n``DELETE /v1/collections`` cannot wipe an account by accident.",
         "operationId": "purge_all_v1_collections_delete",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "confirm",
@@ -453,20 +1554,11 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "description": "Must be true. Guards against an accidental unqualified DELETE.",
+              "description": "Must be true. Guards against an accidental DELETE.",
               "default": false,
               "title": "Confirm"
             },
-            "description": "Must be true. Guards against an accidental unqualified DELETE."
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
+            "description": "Must be true. Guards against an accidental DELETE."
           }
         ],
         "responses": {
@@ -490,21 +1582,21 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       }
     },
     "/v1/collections/{collection}": {
       "get": {
         "tags": [
-          "collections"
+          "v1: collections"
         ],
         "summary": "Get one collection's stats",
         "operationId": "read_collection_v1_collections__collection__get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "collection",
@@ -513,15 +1605,6 @@
             "schema": {
               "type": "string",
               "title": "Collection"
-            }
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
             }
           }
         ],
@@ -546,20 +1629,19 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       },
       "delete": {
         "tags": [
-          "collections"
+          "v1: collections"
         ],
         "summary": "Delete your embeddings in one collection",
-        "description": "Removes every point the caller owns in this collection.\n\nOther users keep theirs. The Qdrant collection is dropped only if it is left\nempty for everyone — reported as ``collection_dropped``.",
         "operationId": "delete_collection_v1_collections__collection__delete",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "collection",
@@ -568,15 +1650,6 @@
             "schema": {
               "type": "string",
               "title": "Collection"
-            }
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
             }
           }
         ],
@@ -601,22 +1674,21 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       }
     },
     "/v1/collections/{collection}/embeddings": {
       "get": {
         "tags": [
-          "collections"
+          "v1: collections"
         ],
         "summary": "List your embeddings in a collection",
-        "description": "Cursor-paginated listing. Returns metadata only — never vectors.",
         "operationId": "list_embeddings_v1_collections__collection__embeddings_get",
+        "security": [
+          {
+            "X-Tapis-Token": []
+          }
+        ],
         "parameters": [
           {
             "name": "collection",
@@ -676,15 +1748,6 @@
               "title": "Topic"
             },
             "description": "Only embeddings with this topic"
-          },
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
           }
         ],
         "responses": {
@@ -708,41 +1771,25 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       }
     },
     "/v1/retrieve": {
       "post": {
         "tags": [
-          "search"
+          "v1: search"
         ],
         "summary": "Vector similarity search",
         "operationId": "retrieve_v1_retrieve_post",
-        "parameters": [
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RetrieveRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -768,7 +1815,7 @@
         },
         "security": [
           {
-            "TapisToken": []
+            "X-Tapis-Token": []
           }
         ]
       }
@@ -776,10 +1823,9 @@
     "/v1/rerank/methods": {
       "get": {
         "tags": [
-          "search"
+          "v1: search"
         ],
         "summary": "List available rerank methods",
-        "description": "What this deployment can actually do.\n\n``available`` is false for 'cross_encoder' when the optional model\ndependencies were not installed in the image.",
         "operationId": "rerank_methods_v1_rerank_methods_get",
         "responses": {
           "200": {
@@ -792,41 +1838,25 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "TapisToken": []
-          }
-        ]
+        }
       }
     },
     "/v1/rerank": {
       "post": {
         "tags": [
-          "search"
+          "v1: search"
         ],
         "summary": "Rerank search results",
         "operationId": "rerank_v1_rerank_post",
-        "parameters": [
-          {
-            "name": "X-Tapis-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "X-Tapis-Token"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RerankRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -852,7 +1882,7 @@
         },
         "security": [
           {
-            "TapisToken": []
+            "X-Tapis-Token": []
           }
         ]
       }
@@ -860,6 +1890,33 @@
   },
   "components": {
     "schemas": {
+      "AuthInfo": {
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "none",
+              "oidc",
+              "tapis"
+            ],
+            "title": "Preset"
+          },
+          "headers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Headers",
+            "description": "Send the token in the first of these; Authorization takes 'Bearer <jwt>'."
+          }
+        },
+        "type": "object",
+        "required": [
+          "preset",
+          "headers"
+        ],
+        "title": "AuthInfo"
+      },
       "BulkDeleteRequest": {
         "properties": {
           "collection": {
@@ -914,7 +1971,7 @@
           "collection"
         ],
         "title": "BulkDeleteRequest",
-        "description": "Delete many of the caller's embeddings in one collection.\n\nExactly one selector must be given: explicit ``ids``, or a\n``topic``/``filter`` predicate. ``all=true`` deletes every point the caller\nowns in the collection."
+        "description": "Delete by exactly one selector: ``ids``, ``topic``/``filter``, or ``all=true``."
       },
       "BulkDeleteResponse": {
         "properties": {
@@ -944,6 +2001,70 @@
           "deleted"
         ],
         "title": "BulkDeleteResponse"
+      },
+      "Capabilities": {
+        "properties": {
+          "api_version": {
+            "type": "string",
+            "title": "Api Version"
+          },
+          "service_version": {
+            "type": "string",
+            "title": "Service Version"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": "en"
+          },
+          "search_modes": {
+            "items": {
+              "$ref": "#/components/schemas/SearchModeInfo"
+            },
+            "type": "array",
+            "title": "Search Modes"
+          },
+          "rerank_methods": {
+            "items": {
+              "$ref": "#/components/schemas/src__app__schemas__v2__collections__RerankMethodInfo"
+            },
+            "type": "array",
+            "title": "Rerank Methods"
+          },
+          "rerank_default_model": {
+            "type": "string",
+            "title": "Rerank Default Model"
+          },
+          "rerank_allowed_models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rerank Allowed Models"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreInfo"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/AuthInfo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "api_version",
+          "service_version",
+          "search_modes",
+          "rerank_methods",
+          "rerank_default_model",
+          "rerank_allowed_models",
+          "store",
+          "limits",
+          "auth"
+        ],
+        "title": "Capabilities"
       },
       "CollectionInfo": {
         "properties": {
@@ -1009,7 +2130,7 @@
           "points"
         ],
         "title": "CollectionInfo",
-        "description": "A collection as seen by the requesting user.\n\n``points`` counts only the caller's own points, never every user's, so this\ncannot be used to infer how much data other users hold."
+        "description": "A collection as the caller sees it. ``points`` counts only the caller's points."
       },
       "CollectionList": {
         "properties": {
@@ -1064,6 +2185,210 @@
         ],
         "title": "CollectionList"
       },
+      "CollectionPage": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSummary"
+            },
+            "type": "array",
+            "title": "Collections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "total",
+          "collections"
+        ],
+        "title": "CollectionPage"
+      },
+      "CollectionSummary": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "title": "Collection"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "shared"
+            ],
+            "title": "Scope"
+          },
+          "points": {
+            "type": "integer",
+            "title": "Points",
+            "description": "Your points (personal) or all points (shared)."
+          },
+          "vector_dim": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vector Dim"
+          },
+          "hybrid_enabled": {
+            "type": "boolean",
+            "title": "Hybrid Enabled",
+            "description": "True when keyword/hybrid search is available."
+          },
+          "can_write": {
+            "type": "boolean",
+            "title": "Can Write"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model",
+            "description": "Declared model (shared collections)."
+          },
+          "topics": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topics",
+            "description": "Only with detail=full; capped at 100."
+          },
+          "embedding_models": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Models",
+            "description": "Only with detail=full; capped at 100."
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection",
+          "scope",
+          "points",
+          "hybrid_enabled",
+          "can_write"
+        ],
+        "title": "CollectionSummary"
+      },
+      "CosineRescore": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "const": "cosine_rescore",
+            "title": "Method"
+          },
+          "fetch_k": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 500.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch K",
+            "description": "Candidates to rescore (default 50)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "title": "CosineRescore"
+      },
+      "CrossEncoderRerank": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "const": "cross_encoder",
+            "title": "Method"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "One of GET /v2/capabilities rerank.allowed_models."
+          },
+          "fetch_k": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 500.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetch K",
+            "description": "Candidates to rerank (default 50)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "title": "CrossEncoderRerank"
+      },
       "DeleteResponse": {
         "properties": {
           "id": {
@@ -1087,6 +2412,132 @@
         ],
         "title": "DeleteResponse"
       },
+      "DeleteResult": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "title": "Collection"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "shared"
+            ],
+            "title": "Scope"
+          },
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "collection_dropped": {
+            "type": "boolean",
+            "title": "Collection Dropped",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection",
+          "scope",
+          "deleted"
+        ],
+        "title": "DeleteResult"
+      },
+      "DeleteSelector": {
+        "properties": {
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 1000,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ids"
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "all": {
+            "type": "boolean",
+            "title": "All",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DeleteSelector",
+        "description": "Exactly one of: ``ids``, ``filter``, or ``all=true``."
+      },
+      "EmbeddingBatch": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EmbeddingIn"
+            },
+            "type": "array",
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "EmbeddingBatch"
+      },
+      "EmbeddingBatchResult": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "title": "Collection"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "shared"
+            ],
+            "title": "Scope"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/src__app__schemas__v2__embeddings__EmbeddingRecord"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection",
+          "scope",
+          "count",
+          "items"
+        ],
+        "title": "EmbeddingBatchResult"
+      },
       "EmbeddingCreate": {
         "properties": {
           "embedding": {
@@ -1094,6 +2545,8 @@
               "type": "number"
             },
             "type": "array",
+            "maxItems": 8192,
+            "minItems": 1,
             "title": "Embedding"
           },
           "collection": {
@@ -1144,6 +2597,82 @@
         ],
         "title": "EmbeddingCreate"
       },
+      "EmbeddingIn": {
+        "properties": {
+          "embedding": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 8192,
+            "minItems": 1,
+            "title": "Embedding"
+          },
+          "chunks": {
+            "items": {
+              "type": "string",
+              "maxLength": 100000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 1024,
+            "minItems": 1,
+            "title": "Chunks",
+            "description": "Passage text. Indexed for keyword search and reranking."
+          },
+          "embedding_model": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Embedding Model",
+            "description": "Model that produced `embedding`."
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "Optional full text; overrides the joined chunks for BM25 and reranking."
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "token_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Token Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "embedding",
+          "chunks",
+          "embedding_model"
+        ],
+        "title": "EmbeddingIn"
+      },
       "EmbeddingListResponse": {
         "properties": {
           "user_id": {
@@ -1172,7 +2701,7 @@
           },
           "embeddings": {
             "items": {
-              "$ref": "#/components/schemas/EmbeddingRecord"
+              "$ref": "#/components/schemas/src__app__schemas__v1__embeddings__EmbeddingRecord"
             },
             "type": "array",
             "title": "Embeddings"
@@ -1188,21 +2717,25 @@
         "title": "EmbeddingListResponse",
         "description": "A page of the caller's embeddings in one collection (metadata only)."
       },
-      "EmbeddingRecord": {
+      "EmbeddingPage": {
         "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "user_id": {
-            "type": "string",
-            "title": "User Id"
-          },
           "collection": {
             "type": "string",
             "title": "Collection"
           },
-          "topic": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "shared"
+            ],
+            "title": "Scope"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "next_cursor": {
             "anyOf": [
               {
                 "type": "string"
@@ -1211,36 +2744,128 @@
                 "type": "null"
               }
             ],
-            "title": "Topic"
+            "title": "Next Cursor",
+            "description": "Pass as ?cursor= for the next page."
           },
-          "vector_dim": {
-            "type": "integer",
-            "title": "Vector Dim"
-          },
-          "created_at": {
-            "type": "string",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "title": "Updated At"
-          },
-          "embedding_model": {
-            "type": "string",
-            "title": "Embedding Model"
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/src__app__schemas__v2__embeddings__EmbeddingRecord"
+            },
+            "type": "array",
+            "title": "Items"
           }
         },
         "type": "object",
         "required": [
-          "id",
-          "user_id",
           "collection",
-          "vector_dim",
-          "created_at",
-          "updated_at",
-          "embedding_model"
+          "scope",
+          "count",
+          "items"
         ],
-        "title": "EmbeddingRecord"
+        "title": "EmbeddingPage"
+      },
+      "EmbeddingPatch": {
+        "properties": {
+          "embedding": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 8192,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding"
+          },
+          "chunks": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100000,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 1024,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunks"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          },
+          "token_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EmbeddingPatch"
       },
       "EmbeddingUpdate": {
         "properties": {
@@ -1250,7 +2875,9 @@
                 "items": {
                   "type": "number"
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 8192,
+                "minItems": 1
               },
               {
                 "type": "null"
@@ -1324,6 +2951,39 @@
         "type": "object",
         "title": "EmbeddingUpdate"
       },
+      "FieldError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Loc"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "FieldError"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1350,12 +3010,12 @@
           "qdrant": {
             "type": "string",
             "title": "Qdrant",
-            "description": "'ok' when Qdrant answered, 'unreachable' otherwise."
+            "description": "'ok' when the vector store answered, 'unreachable' otherwise."
           },
           "cross_encoder": {
             "type": "boolean",
             "title": "Cross Encoder",
-            "description": "Whether cross-encoder reranking is installed in this deployment."
+            "description": "Whether cross-encoder reranking is installed."
           }
         },
         "type": "object",
@@ -1366,6 +3026,239 @@
           "cross_encoder"
         ],
         "title": "HealthResponse"
+      },
+      "HybridQuery": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9]",
+            "title": "Collection"
+          },
+          "top_k": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "description": "Results to return.",
+            "default": 10
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CrossEncoderRerank"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CosineRescore"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "method",
+                  "mapping": {
+                    "cosine_rescore": "#/components/schemas/CosineRescore",
+                    "cross_encoder": "#/components/schemas/CrossEncoderRerank"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model",
+            "description": "Model that produced query_embedding. Checked against shared collections."
+          },
+          "mode": {
+            "type": "string",
+            "const": "hybrid",
+            "title": "Mode"
+          },
+          "query_embedding": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 8192,
+            "minItems": 1,
+            "title": "Query Embedding"
+          },
+          "query_text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Query Text"
+          },
+          "prefetch_k": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Prefetch K",
+            "description": "Candidates taken from each side before fusion.",
+            "default": 50
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collection",
+          "mode",
+          "query_embedding",
+          "query_text"
+        ],
+        "title": "HybridQuery",
+        "description": "Dense + BM25 keyword search, fused with Reciprocal Rank Fusion."
+      },
+      "KeywordQuery": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9]",
+            "title": "Collection"
+          },
+          "top_k": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "description": "Results to return.",
+            "default": 10
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CrossEncoderRerank"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CosineRescore"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "method",
+                  "mapping": {
+                    "cosine_rescore": "#/components/schemas/CosineRescore",
+                    "cross_encoder": "#/components/schemas/CrossEncoderRerank"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model",
+            "description": "Model that produced query_embedding. Checked against shared collections."
+          },
+          "mode": {
+            "type": "string",
+            "const": "keyword",
+            "title": "Mode"
+          },
+          "query_text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Query Text"
+          },
+          "query_embedding": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array",
+                "maxItems": 8192,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Embedding",
+            "description": "Only needed for cosine_rescore."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collection",
+          "mode",
+          "query_text"
+        ],
+        "title": "KeywordQuery",
+        "description": "BM25 ranked full-text search (English)."
+      },
+      "Limits": {
+        "properties": {
+          "max_vector_dim": {
+            "type": "integer",
+            "title": "Max Vector Dim"
+          },
+          "max_batch": {
+            "type": "integer",
+            "title": "Max Batch"
+          },
+          "max_top_k": {
+            "type": "integer",
+            "title": "Max Top K",
+            "default": 100
+          },
+          "max_fetch_k": {
+            "type": "integer",
+            "title": "Max Fetch K",
+            "default": 500
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_vector_dim",
+          "max_batch"
+        ],
+        "title": "Limits"
       },
       "MetadataFilter": {
         "properties": {
@@ -1378,7 +3271,200 @@
         },
         "type": "object",
         "title": "MetadataFilter",
-        "description": "Filter results by metadata fields.\n\nEach key-value pair matches against the nested ``metadata`` payload field.\nAll conditions are ANDed together. Values can be:\n  - a string/number/bool for exact match\n  - a list for \"any of\" match\n\nKeys are namespaced under ``metadata.`` when translated to Qdrant, so this\ncannot be used to address a top-level payload field such as ``user_id``."
+        "description": "Match against the nested ``metadata`` payload. Conditions are ANDed; a list\nvalue means \"any of\". Keys are namespaced under ``metadata.``, so this cannot\naddress top-level fields such as ``user_id``."
+      },
+      "MmrQuery": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9]",
+            "title": "Collection"
+          },
+          "top_k": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "description": "Results to return.",
+            "default": 10
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CrossEncoderRerank"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CosineRescore"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "method",
+                  "mapping": {
+                    "cosine_rescore": "#/components/schemas/CosineRescore",
+                    "cross_encoder": "#/components/schemas/CrossEncoderRerank"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model",
+            "description": "Model that produced query_embedding. Checked against shared collections."
+          },
+          "mode": {
+            "type": "string",
+            "const": "mmr",
+            "title": "Mode"
+          },
+          "query_embedding": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 8192,
+            "minItems": 1,
+            "title": "Query Embedding"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text",
+            "description": "Only needed for cross_encoder rerank."
+          },
+          "fetch_k": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Fetch K",
+            "description": "Candidates fetched before diversification/reranking.",
+            "default": 50
+          },
+          "lambda": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Lambda",
+            "description": "1.0 = pure relevance, 0.0 = pure diversity.",
+            "default": 0.7
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collection",
+          "mode",
+          "query_embedding"
+        ],
+        "title": "MmrQuery",
+        "description": "Dense search over fetch_k candidates, then Maximal Marginal Relevance."
+      },
+      "Problem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Context"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code"
+        ],
+        "title": "Problem",
+        "description": "RFC 9457 problem details, plus a stable ``code`` and field ``errors``."
       },
       "PurgeResponse": {
         "properties": {
@@ -1415,51 +3501,68 @@
         "title": "PurgeResponse",
         "description": "Result of deleting everything the caller owns, across all collections."
       },
-      "RerankMethodInfo": {
+      "PurgeResult": {
         "properties": {
-          "name": {
-            "type": "string",
-            "enum": [
-              "mmr",
-              "cosine_rescore",
-              "cross_encoder"
-            ],
-            "title": "Name"
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
           },
-          "kind": {
-            "type": "string",
-            "title": "Kind",
-            "description": "'vector' (embedding math) or 'cross-encoder' (model)."
+          "collections_affected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Collections Affected"
           },
-          "available": {
-            "type": "boolean",
-            "title": "Available",
-            "description": "False when the method's dependencies are missing from this deployment."
-          },
-          "requires_query_text": {
-            "type": "boolean",
-            "title": "Requires Query Text"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description"
+          "collections_dropped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Collections Dropped"
           }
         },
         "type": "object",
         "required": [
-          "name",
-          "kind",
-          "available",
-          "requires_query_text",
-          "description"
+          "deleted",
+          "collections_affected",
+          "collections_dropped"
         ],
-        "title": "RerankMethodInfo"
+        "title": "PurgeResult"
+      },
+      "RerankInfo": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "cross_encoder",
+              "cosine_rescore"
+            ],
+            "title": "Method"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "method"
+        ],
+        "title": "RerankInfo"
       },
       "RerankMethodList": {
         "properties": {
           "methods": {
             "items": {
-              "$ref": "#/components/schemas/RerankMethodInfo"
+              "$ref": "#/components/schemas/src__app__schemas__v1__search__RerankMethodInfo"
             },
             "type": "array",
             "title": "Methods"
@@ -1491,6 +3594,8 @@
               "type": "number"
             },
             "type": "array",
+            "maxItems": 8192,
+            "minItems": 1,
             "title": "Query Embedding"
           },
           "collection": {
@@ -1698,7 +3803,7 @@
           "rerank_score"
         ],
         "title": "RerankedItem",
-        "description": "A result carrying both the vector score and the reranker's score.\n\n``score`` stays the original cosine similarity from the vector search so\nclients can compare the two rankings; ``rerank_score`` is what the ordering\nis actually based on."
+        "description": "``score`` is the vector score; ``rerank_score`` decides the order."
       },
       "ResultItem": {
         "properties": {
@@ -1766,6 +3871,8 @@
               "type": "number"
             },
             "type": "array",
+            "maxItems": 8192,
+            "minItems": 1,
             "title": "Query Embedding"
           },
           "collection": {
@@ -1834,6 +3941,433 @@
         ],
         "title": "RetrieveResponse"
       },
+      "SearchFilter": {
+        "properties": {
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "Exact match per key (ANDed); a list means any-of. Keys address fields inside `metadata` only."
+          },
+          "text_contains": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Contains",
+            "description": "Full-text must-match over the chunks (word match, case-insensitive on a Qdrant server)."
+          },
+          "created_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created After",
+            "description": "Inclusive, RFC 3339 with offset."
+          },
+          "created_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created Before",
+            "description": "Inclusive, RFC 3339 with offset."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SearchFilter"
+      },
+      "SearchHit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "Stage-one score: cosine (dense), BM25 (keyword) or RRF (hybrid)."
+          },
+          "rerank_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Score",
+            "description": "Set when MMR or a rerank stage ordered the result."
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "chunks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chunks"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "score",
+          "chunks",
+          "metadata"
+        ],
+        "title": "SearchHit"
+      },
+      "SearchModeInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "similarity",
+              "mmr",
+              "hybrid",
+              "keyword"
+            ],
+            "title": "Name"
+          },
+          "requires": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requires"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "requires",
+          "description"
+        ],
+        "title": "SearchModeInfo"
+      },
+      "SearchResponse": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "title": "Collection"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "shared"
+            ],
+            "title": "Scope"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "similarity",
+              "mmr",
+              "hybrid",
+              "keyword"
+            ],
+            "title": "Mode"
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RerankInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top_k": {
+            "type": "integer",
+            "title": "Top K"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates",
+            "description": "Points retrieved before diversification/reranking."
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection",
+          "scope",
+          "mode",
+          "top_k",
+          "candidates",
+          "results"
+        ],
+        "title": "SearchResponse"
+      },
+      "SimilarityQuery": {
+        "properties": {
+          "collection": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9]",
+            "title": "Collection"
+          },
+          "top_k": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "description": "Results to return.",
+            "default": 10
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFilter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CrossEncoderRerank"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CosineRescore"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "method",
+                  "mapping": {
+                    "cosine_rescore": "#/components/schemas/CosineRescore",
+                    "cross_encoder": "#/components/schemas/CrossEncoderRerank"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model",
+            "description": "Model that produced query_embedding. Checked against shared collections."
+          },
+          "mode": {
+            "type": "string",
+            "const": "similarity",
+            "title": "Mode"
+          },
+          "query_embedding": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 8192,
+            "minItems": 1,
+            "title": "Query Embedding"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text",
+            "description": "Only needed for cross_encoder rerank."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collection",
+          "mode",
+          "query_embedding"
+        ],
+        "title": "SimilarityQuery",
+        "description": "Dense nearest neighbours by cosine similarity."
+      },
+      "StoreInfo": {
+        "properties": {
+          "backend": {
+            "type": "string",
+            "title": "Backend"
+          },
+          "sparse": {
+            "type": "boolean",
+            "title": "Sparse"
+          },
+          "native_fusion": {
+            "type": "boolean",
+            "title": "Native Fusion"
+          },
+          "full_text": {
+            "type": "boolean",
+            "title": "Full Text"
+          },
+          "datetime_filter": {
+            "type": "boolean",
+            "title": "Datetime Filter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "backend",
+          "sparse",
+          "native_fusion",
+          "full_text",
+          "datetime_filter"
+        ],
+        "title": "StoreInfo"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -1873,43 +4407,295 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "src__app__schemas__v1__embeddings__EmbeddingRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id"
+          },
+          "collection": {
+            "type": "string",
+            "title": "Collection"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "vector_dim": {
+            "type": "integer",
+            "title": "Vector Dim"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "embedding_model": {
+            "type": "string",
+            "title": "Embedding Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "collection",
+          "vector_dim",
+          "created_at",
+          "updated_at",
+          "embedding_model"
+        ],
+        "title": "EmbeddingRecord"
+      },
+      "src__app__schemas__v1__search__RerankMethodInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "mmr",
+              "cosine_rescore",
+              "cross_encoder"
+            ],
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "'vector' (embedding math) or 'cross-encoder' (model)."
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "False when the method's dependencies are missing from this deployment."
+          },
+          "requires_query_text": {
+            "type": "boolean",
+            "title": "Requires Query Text"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "available",
+          "requires_query_text",
+          "description"
+        ],
+        "title": "RerankMethodInfo"
+      },
+      "src__app__schemas__v2__collections__RerankMethodInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "cross_encoder",
+              "cosine_rescore"
+            ],
+            "title": "Name"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "requires_query_text": {
+            "type": "boolean",
+            "title": "Requires Query Text"
+          },
+          "requires_query_embedding": {
+            "type": "boolean",
+            "title": "Requires Query Embedding"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "available",
+          "requires_query_text",
+          "requires_query_embedding",
+          "description"
+        ],
+        "title": "RerankMethodInfo"
+      },
+      "src__app__schemas__v2__embeddings__EmbeddingRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "collection": {
+            "type": "string",
+            "title": "Collection"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "shared"
+            ],
+            "title": "Scope"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "chunks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chunks"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "token_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Token Ids"
+          },
+          "embedding_model": {
+            "type": "string",
+            "title": "Embedding Model"
+          },
+          "vector_dim": {
+            "type": "integer",
+            "title": "Vector Dim"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By",
+            "description": "Creator's username; shown on your own data and to shared-collection editors."
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "collection",
+          "scope",
+          "chunks",
+          "metadata",
+          "token_ids",
+          "embedding_model",
+          "vector_dim",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EmbeddingRecord"
       }
     },
     "securitySchemes": {
-      "TapisToken": {
+      "X-Tapis-Token": {
         "type": "apiKey",
         "in": "header",
-        "name": "X-Tapis-Token",
-        "description": "ICICLE AI tenant Tapis access token. The username is read from the tapis/username claim and used to isolate your data."
+        "name": "X-Tapis-Token"
       }
     }
   },
-  "servers": [
-    {
-      "url": "https://icicleaivecserver.pods.icicleai.tapis.io",
-      "description": "Production (ICICLE AI Tapis pod)"
-    },
-    {
-      "url": "http://localhost:8000",
-      "description": "Local development"
-    }
-  ],
   "tags": [
     {
-      "name": "health",
-      "description": "Liveness and readiness. No token required."
-    },
-    {
-      "name": "embeddings",
-      "description": "Create, read, update and delete embeddings, individually or in bulk."
+      "name": "search",
+      "description": "One endpoint, four retrieval modes, optional rerank."
     },
     {
       "name": "collections",
-      "description": "Discover your collections and delete them, one at a time or all at once."
+      "description": "Personal and shared collections, and their embeddings."
     },
     {
-      "name": "search",
-      "description": "Vector similarity search and reranking."
+      "name": "capabilities",
+      "description": "What this deployment supports."
+    },
+    {
+      "name": "health",
+      "description": "Liveness and readiness probes."
+    },
+    {
+      "name": "v1: embeddings",
+      "description": "Deprecated."
+    },
+    {
+      "name": "v1: collections",
+      "description": "Deprecated."
+    },
+    {
+      "name": "v1: search",
+      "description": "Deprecated."
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "Local development"
     }
   ]
 }

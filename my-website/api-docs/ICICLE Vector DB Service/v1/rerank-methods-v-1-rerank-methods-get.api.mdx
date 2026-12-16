@@ -1,0 +1,64 @@
+---
+id: rerank-methods-v-1-rerank-methods-get
+title: "List available rerank methods"
+description: "List available rerank methods"
+sidebar_label: "List available rerank methods"
+hide_title: true
+hide_table_of_contents: true
+api: eJyFVl1T2zgU/SsavwBpSIDZTnfZJ5ZNd7Nt2C6ktDOFiRX7BqvIkivJoWkm/33Pld0QArQ8YEe6H+eee3XkZRLkjU+OPyXzw2PhSbqsSK67ia3IyaCsGebJceLww9xOSgqFzf1kfjjZWrmhkHRh5itrPCHeMjk6OOBHTj5zquJQCHRRZxl5P6u1OG+N4ZdZE8gENpdVpVUWM/c/e/ZZJj4rqJT8VjnGFVSToU3OrypQ6R9bGFkSP8OiwjPxwSlzg4Rk6pJrLksX03tlCCX5zLqIx1nvJ2Qym5NjNoIKmgOccbxVN7lVJn8q7ne7N7zf3ap9Z05ZsG5H7FI5pTyHiyhlKPaEdWIn5txvc8KmxFPv9TibnEul5VRvljK1VpM0GzlP1lbbiV9L7UncFWREKEg0tO14kVNFJkdKsCWkw47ynlHNnC1hqqKJtosSzYlIHH2pFXiafKnJLSaBvoYfYjpv7cV/bC/GbL/agvc8i39umK3g1trZ6WcQmazR5NzJ2Om2MZuMPY35IYTrTcA81qPI0NDMbHKfVjonFxvoRu30xXpmstZhEnv244qioRhFQ26t1vaO8sbz4SQ/jPE8jpMmRBPT/5So74dmG/UjLM+w8lZ59JD/tseMd8SaedEohLjP17zBsBGLCqOPH/35Yb8x7d+benJzcixLy6R2oDQpQqiO+31tM6kL68PxrwfQl0cQeBtDOydtK57aZHXN0bLaqbC4YB1phOHj/lhWyu+P7S1tziAW3xCzqzhcQZIFoNvqyJYXM6B4Rti9ZWp4Ojx9OxAnQ3EZD7u4QCUqI3F5KE7eDR8Bbq08/skbEtLk4A0dp7nUPXGqFWrwkGWsV472M1tWdUCz1wrif78yfKh9m4cj4bxhqYzRGkXHynQhOh2vSnSHueh0uvg9Gp03L8Vi6lTe6VyZXQgC1OKF+GN09DJKU6dzS4s767AtduNqV9ypUAgbqwDhnc4D9WK7f8/OPrL3lcFm1FesNn0G6l6UAjEjGWrXik+oDQqbIeHA3Gjli96VYe+TOhQ9OF9Q4CK42HtVErvpyfvx35N354OLwTjd64kPLHPWdAWGAJID5iqrYEhfM6rClUn76KoOxbe0K1JMnswX39JIVdqfH/UzWcmp0opvkFQYohzoxD8fxkI16tnMhABA7kMN/USNqWSQzRbcYPo4GGqGe41G8TQJtBKFt0qL6nmkgFsv2rKH3up4DXLtA5kV0RWqnVmtMTXYaXirioXHjan1As2uJG5t6omLAlv5pm33ClAzHZdbGps73rpujMNUxIOL3YY7TijsrMFHRoJF5ukO89MaxtlTTlCuEMe30C9BAqdk5MwDCAHs2jm+RnjlMK6gi45w1QMQh71Fe2L7echReSSO2Rg4h9jgpg3GYM9fn4rffnn5SqSbHwy4/IGrfMEfDmkzoxInIoJNeTRThMMZnDcAcf6Oege9AxbXCppSSnP/0fBTOXv6EuPrpV9pCf1A1Khdy1bq+BMrijEHWuthFFpWNDZYLqfS03unVytejjcW1vE6x6ltPgE+XSNwq0ysjzicfAtkPN5cm9R1o2RbH1KshGsJ/mswhn79D7l6do8=
+sidebar_class_name: "get api-method"
+info_path: api/ICICLE Vector DB Service/v1/icicle-ai-vector-service-v-1-api
+custom_edit_url: null
+tags: [API, CI4AI, AI4CI, Software, Release 2026-05, Release 2026-09, Release 2026-12]
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"List available rerank methods"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/v1/rerank/methods"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+List available rerank methods
+
+<ParamsDetails
+  parameters={undefined}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  title={"Body"}
+  body={undefined}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  id={undefined}
+  label={undefined}
+  responses={{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"properties":{"methods":{"items":{"properties":{"name":{"type":"string","enum":["mmr","cosine_rescore","cross_encoder"],"title":"Name"},"kind":{"type":"string","title":"Kind","description":"'vector' (embedding math) or 'cross-encoder' (model)."},"available":{"type":"boolean","title":"Available","description":"False when the method's dependencies are missing from this deployment."},"requires_query_text":{"type":"boolean","title":"Requires Query Text"},"description":{"type":"string","title":"Description"}},"type":"object","required":["name","kind","available","requires_query_text","description"],"title":"RerankMethodInfo"},"type":"array","title":"Methods"},"default_model":{"type":"string","title":"Default Model"},"allowed_models":{"items":{"type":"string"},"type":"array","title":"Allowed Models"}},"type":"object","required":["methods","default_model","allowed_models"],"title":"RerankMethodList"}}}}}}
+>
+  
+</StatusCodes>
+
+
+      

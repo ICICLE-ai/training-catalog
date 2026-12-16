@@ -2,6 +2,6 @@
   "label": "Proof of Thought",
   "link": {
     "type": "generated-index",
-    "description": "LLM-based reasoning using Z3 theorem proving with multiple backend support (SMT2 and JSON)."
+    "description": "Proof of Thought combines language models with Z3 to generate and verify formal reasoning. It supports an agentic SMT-LIB workflow, direct SMT-LIB and a JSON…"
   }
 }

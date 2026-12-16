@@ -30,17 +30,18 @@ depending on what the field wants; the chosen system is stored alongside the
 path, and downstream steps receive the full `tapis://system/path` URI rather than
 a bare path.
 
-Available systems: `pitzer-tapis`, `cardinal-tapis`, `ascend-tapis`,
-`expanse-tapis`, `expanse-tapis-static`, `aws-tapis`.
+Available systems: `pitzer-tapis`, `pitzer-tapis-static`, `cardinal-tapis`,
+`ascend-tapis`, `expanse-tapis`, `expanse-tapis-static`, `aws-tapis`.
+`pitzer-tapis-static` has two queues: `cpu` (its default) and `gpu`.
 
 A field with no system chosen yet shows the system from your
 [run defaults](./tutorials.md#set-your-run-defaults-once). Once you pick a path, the system
 shown is saved with it, so the step keeps pointing at the same place even if you
 change your defaults later.
 
-Inputs on the same filesystem as the step's job are mounted into its container,
-not copied, so large image folders don't slow the job's start. See
-[How inputs reach a job](./explanation.md#how-inputs-reach-a-job).
+With **File staging** off (the default), inputs on the same filesystem as the step's job are
+mounted into its container, not copied, so large image folders don't slow the
+job's start. See [How inputs reach a job](./explanation.md#how-inputs-reach-a-job).
 
 ![Path field](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/path_field.png)
 
@@ -61,6 +62,19 @@ A path ending in `/` always opens that folder, even in a file field.
 
 ![Did you mean suggestion](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/path_did_you_mean.png)
 
+**Folders in the run settings.** The same field, with **Browse**, **Enter** and
+the *Did you mean* fix, is used for the folders you set when running:
+
+| Where | Field | Browses on |
+| --- | --- | --- |
+| **Run workflow** drawer → Storage & archive | Work dir, Archive dir | The archive system |
+| | Containers dir | The CPU steps' system (the GPU steps' system when every step needs a GPU) |
+| 🖥 **Run Configuration** of a step | Job working directory | The system the step is pinned to (a plain, disabled box while it follows the run's target) |
+| **Run defaults** | Work dir, Containers dir | The system chosen above them |
+
+These fields have no system dropdown of their own: the system is the one shown
+next to them. Whatever you pick is stored exactly as the browser shows it.
+
 **Data that's only on your own machine.** Choose **My node (not on Tapis)** in the
 system dropdown and type the path as it is on your machine. Browse is off for
 these. A workflow using one can only run with
@@ -77,6 +91,22 @@ Both lists have a search box, a filter and a sort order:
 | **Past Runs** | workflow name or run number | status | newest or oldest, name (A–Z, Z–A) |
 
 ![Templates search, filter and sort](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/templates_search_filter.png)
+
+## Duplicate or delete a template
+
+Both are in the **⋯** menu on a template's card in the Templates list.
+
+![Duplicate and Delete in the template menu](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/template_actions_menu.png)
+
+- **Duplicate** works on any template you can see, including ones shared with
+  you. Give the copy a name (it defaults to *name* (copy)) and click
+  **Duplicate**. The copy is a new private template you own, made from the latest
+  version with every step and setting. Runs and sharing are not copied.
+- **Delete** appears only on templates you own. It deletes the template and all
+  its versions, and can't be undone. If the template has runs, the dialog says
+  how many and the button becomes **Delete template and N runs**. Those runs
+  are deleted too, with their step history, logs and imported files. Outputs on
+  Tapis storage are not touched.
 
 ## Share a workflow
 
@@ -217,6 +247,120 @@ template as `${secrets.KEY}`, with no per-node field at all — see
 Archiving stays run-level regardless: a run whose GPU steps are on Expanse and
 CPU steps on OSC still writes all its artifacts to one place.
 
+## Plan a precision spray mission
+
+The spraying steps turn detections into a drone flight plan. A typical pipeline:
+
+```
+detections (JSON) + images ─► 🌐 Geospatial (GeoPackage) ─► 🚁 Flight Plan Generator ─► Mission Export Adapter
+                                       │
+                                       └─► 🗺️ Geospatial Map Viewer   (check the zones)
+```
+
+The work is split in two. The **GeoPackage step decides where to spray**: it
+lays a grid over the field and gives every cell a **spray level**. The **Flight
+Plan step decides how much**: it sets the rate for each level and plans the
+flight.
+
+### 1. Set the spray levels (GeoPackage step)
+
+Under *When should a grid cell be sprayed?*:
+
+- **Spray or don't**: a cell is sprayed (level `Yes`) or not (`No`).
+- **Spray levels**: list levels from lowest to highest, e.g. `Low`,
+  `Medium`, `High`, each with the value it **starts at**. A cell gets the
+  highest level it reaches; below the first, it isn't sprayed (`No`).
+
+The starting values are counted as **detections in the cell** (*Count
+detections*), or as **% of the cell covered by weed** (*Measure weed area*). Weed area needs outlines
+(segmentation polygons) in the results; with boxes only, the job stops, so use
+*Count detections* instead. Starting values should increase from the first
+level to the last; the form and the pre-launch check warn when they don't.
+
+Leave **Don't cut the grid to the field** off unless you mean it. When it's on,
+the grid covers a box around all detections, including ground between fields,
+and the pre-launch check warns about it.
+
+### 2. Set the rate per level (Flight Plan step)
+
+The **Rate per spray level** table lists the levels of the GeoPackage step wired
+into the Flight Plan step, with the value each one starts at. Enter a rate for
+each:
+
+| You enter | What happens |
+| --- | --- |
+| A rate, e.g. `5` | Cells at that level are sprayed at that rate. |
+| Nothing | The level uses the **Dispersion rate** above. |
+| `0` | The level isn't flown. |
+| Nothing for any level | The whole plan uses the dispersion rate, as before. |
+
+- **Rate unit:** `gal/acre` or `L/ha`. The total volume is reported in gallons
+  or litres to match.
+- **Deliver each level's rate by:**
+  - **Ground speed** (default): the nozzles run at a fixed flow, and the drone
+    flies slower where the rate is higher.
+  - **Flow rate:** the drone flies at one speed, and the flow changes per level.
+- **Minimum rate**, **Maximum speed** and **Maximum flow** are optional. The
+  plan warns when a level's rate is below the minimum, or needs more speed or
+  flow than the drone can deliver.
+
+If you rename or remove a level in the GeoPackage step, the table shows rates
+for levels that no longer exist, with a button to remove them. The pre-launch
+check warns about the same mismatch. When the GeoPackage doesn't come straight
+from a GeoPackage step, type the rates as `LEVEL=RATE` pairs instead, e.g.
+`Low=1 Medium=3 High=5`.
+
+### 3. Pick the home position
+
+The home position is where the drone takes off and returns to refill. To find
+it:
+
+- **Search** for a place, road or address and press **Enter**, then pick a
+  result. Search results come from OpenStreetMap.
+- Or **paste coordinates**, e.g. `40.0130, -83.0430` or `40.0130° N, 83.0430° W`.
+- **Go to field** zooms to the farm boundary; **My location** uses your
+  browser's location, which is handy at the field.
+
+The map opens in **Satellite** view, so you can see field edges, tracks and
+roads. Click the exact spot, or drag the marker. Left unset, the drone starts
+from the **field centre**. A home point more than 2 km from the field is flagged
+in the form and in the plan's warnings.
+
+### 4. Read the results
+
+The Flight Plan step's log and `flight_plan.json` (`meta`) report:
+
+- the **total spray volume**, the sum of rate × area over every sprayed cell;
+- the **tank loads and refills** that volume needs;
+- each level's rate, with the ground speed and flow that deliver it;
+- **warnings**: levels with no rate, rates below the minimum, a far home point,
+  and more.
+
+The **Geospatial Map Viewer** shows the zones with a legend built from the
+GeoPackage (each level and the value it starts at). Its colours stay distinct in
+grayscale. It also has a scale bar, a north arrow, the grid's coordinate system
+and cell size, and a swatch for every visible layer.
+
+**Known limitation:** the Mission Export Adapter still flies the whole mission
+at one cruise speed. With several rates and *Ground speed* control, the speeds
+per level are in `flight_plan.json` but not in the exported mission files. Use
+*Flow rate* control for graded rates until this is fixed.
+
+### Optional: estimate the camera from the images
+
+Some datasets don't record the camera's focal length or which way each image
+points. The **📷 Camera Estimation** step measures both from the overlap between
+consecutive images:
+
+1. Wire a CSV Dataset (columns `filename`, `latitude`, `longitude`, `agl`) to
+   its `metadata` input, and the images to `images`.
+2. Wire its `camera_csv` output to the GeoPackage step's `metadata_csv` input.
+3. In the GeoPackage step, set **geolocation** to `auto` or `ray`. The default
+   footprint model doesn't use the estimated focal length.
+
+It suits straight-down mapping flights over flat ground. See
+[jobs/estimate_camera/README.md](https://github.com/ICICLE-ai/workflow-orchestrator/blob/main/jobs/estimate_camera/README.md).
+
 ## Run settings reference
 
 | Section | Field | Meaning |
@@ -229,6 +373,10 @@ CPU steps on OSC still writes all its artifacts to one place.
 | | **Archive system** | Where step outputs are archived, unless a sink node says otherwise. |
 | | **Archive dir (optional)** | Base directory on the archive system. Blank derives it from *Work dir*. |
 | | **Containers dir (optional)** | Folder on the exec system holding the step container images. A step that ships its image as an input uses the copy found here instead of downloading it each run. |
+| | **File staging** | Off by default: same-filesystem inputs are mounted. Turn it on to have Tapis copy every input into the job. |
+
+Work dir, Archive dir and Containers dir can be picked with **Browse**; see
+[Folders in the run settings](#point-a-step-at-files-on-tapis).
 
 Whatever you choose, each step archives under
 `.../{run_id}/{step_type_key}/{node_id}`, so one run's artifacts never collide
@@ -248,6 +396,8 @@ queue wait is usually longer than the compute.
 **Run workflow → Run type → Single job** submits the entire pipeline as ONE Tapis
 job instead. The steps run one after another inside a single allocation, so there
 is one queue wait for the whole workflow.
+
+![Single job run type](https://raw.githubusercontent.com/ICICLE-ai/workflow-orchestrator/main/docs/images/single_job_panel.png)
 
 ### How the one job is sized
 
@@ -379,7 +529,7 @@ full surface.
 | --- | --- | --- |
 | **Execution system** | Your run defaults' system, else `expanse-tapis-static` | Pin this step to its own system. Clear it to follow the run's CPU or GPU target. |
 | **Queue** | Your default CPU or GPU queue, else `tapisShared` (GPU steps: `tapisGPUShared`) | Only selectable once a system is pinned. Picking `aws-tapis` selects `cpu-partition`, or `a10g-partition` for a GPU step. |
-| **Job working directory** | Your run defaults' work dir, else the system's own | Where the job runs on that system. Each job gets its own subfolder. |
+| **Job working directory** | Your run defaults' work dir, else the system's own | Where the job runs on that system. Each job gets its own subfolder. Once the step is pinned to a system, **Browse** picks the folder on it. |
 | **Node count** | 1 | Nodes requested. |
 | **Cores per node** | 8 | Cores per node requested. |
 | **Memory (MB)** | 16000 | Memory requested. |
@@ -470,6 +620,81 @@ README.
 For training, inference and preprocessing, a link here replaces the one in the
 step's own `step.json` when deploying. Platform runs still use `step.json`, so
 update both when the link changes.
+
+## Build and publish the job images (developers)
+
+Every job step runs in an Apptainer image (`.sif`) built from a `.def` file in
+`jobs/<job>/`. When a job's script changes, rebuild its image, publish it, and
+point the step's Tapis app at the new version.
+
+**Build.** Builds need Linux with Apptainer, e.g. an HPC login node (add
+`--fakeroot` when you can't build as root). Build from the job's own folder, as
+some `.def` files copy files by relative path:
+
+```bash
+cd jobs/generate_geopackage
+apptainer build --force generate_geopackage.sif generate_geopackage.def
+```
+
+**Publish to GHCR.** Apptainer pushes a SIF to the GitHub Container Registry as
+an ORAS artifact; it stays a SIF and isn't converted to a Docker image. The
+token needs the `write:packages` scope:
+
+```bash
+echo $GITHUB_TOKEN | apptainer registry login -u <github-user> --password-stdin oras://ghcr.io
+apptainer push generate_geopackage.sif oras://ghcr.io/icicle-ai/generate-geopackage:1.0.0
+```
+
+To build and push every job image in one go, from the repo root:
+
+```bash
+VERSION=1.0.0
+REG=oras://ghcr.io/icicle-ai
+
+# folder:def file name:image name
+for entry in \
+  class_histogram:class_histogram:class-histogram \
+  estimate_camera:estimate_camera:estimate-camera \
+  extract_frames:extract_frames:extract-frames \
+  flight_mission_adaptar:export_flight_mission:export-flight-mission \
+  flight_plan_generator:generate_flight_plan:generate-flight-plan \
+  generate_geopackage:generate_geopackage:generate-geopackage \
+  hf_inference:infer_main:hf-inference \
+  scouting_mission_generator:scouting_mission:scouting-mission \
+  wf_utils:wf_utils:wf-utils \
+  yolo_inference:yolo_infer:yolo-infer \
+  zero_shot_annotation:zero_shot_annotation:zero-shot-annotation
+do
+  IFS=: read dir def name <<< "$entry"
+  ( cd "jobs/$dir" \
+    && apptainer build --force "$def.sif" "$def.def" \
+    && apptainer push "$def.sif" "$REG/$name:$VERSION" ) \
+    || echo "FAILED: $dir"
+done
+```
+
+Pull one with `apptainer pull x.sif oras://ghcr.io/icicle-ai/<name>:<version>`
+(`oras://`, not `docker://`).
+
+Good to know:
+
+- A new GHCR package is **private**. Make it public (Package settings → Change
+  visibility) or link it to this repository; otherwise every machine has to log
+  in before it can pull.
+- A SIF is pushed as one layer, and GHCR limits a layer to 10 GB.
+- Push a **new tag** when an image changes rather than overwriting one, so
+  earlier runs stay reproducible.
+- **Where the images are used from:**
+  - A Tapis app's container image is set where the app is registered, outside
+    this repository. Test one app with an `oras://` image before switching the
+    rest.
+  - Steps that download their image as a job input (training, inference,
+    preprocessing) and [`backend/image_sources.json`](#add-or-update-a-container-image-link-developers)
+    need plain HTTPS links. Tapis can't stage an `oras://` reference, so for
+    those, pull the images into the run's **Containers dir** instead.
+
+The workflow runner image (`ghcr.io/icicle-ai/workflow-runner`) only needs
+rebuilding when `runner/wf_runner/` changes; see [docs/local-deployment.md](https://github.com/ICICLE-ai/workflow-orchestrator/blob/main/docs/local-deployment.md).
 
 ## Add a new step type
 

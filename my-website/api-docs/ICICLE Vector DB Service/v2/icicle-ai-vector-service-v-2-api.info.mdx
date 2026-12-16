@@ -1,0 +1,91 @@
+---
+id: icicle-ai-vector-service-v-2-api
+title: "ICICLE AI Vector Service V2 API"
+description: "Vector storage and retrieval. Clients send pre-computed embeddings;"
+sidebar_label: Introduction
+sidebar_position: 0
+hide_title: true
+custom_edit_url: null
+---
+
+import ApiLogo from "@theme/ApiLogo";
+import Heading from "@theme/Heading";
+import SchemaTabs from "@theme/SchemaTabs";
+import TabItem from "@theme/TabItem";
+import Export from "@theme/ApiExplorer/Export";
+
+<span
+  className={"theme-doc-version-badge badge badge--secondary"}
+  children={"Version: 2.0.0"}
+>
+</span>
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"ICICLE AI Vector Service V2 API"}
+>
+</Heading>
+
+
+
+Vector storage and retrieval. Clients send pre-computed embeddings;
+the service stores them and searches by **similarity**, **MMR**, **hybrid**
+(dense + BM25) or **keyword** (BM25), with optional **cross-encoder** (ONNX) or
+**cosine** reranking. Text features are tuned for English.
+
+**Auth.** Set by the deployment (`AUTH_PRESET`). When on, every endpoint except
+`/healthz`, `/readyz` and `/v2/capabilities` needs a JWT in the header listed under
+`auth.headers` in `/v2/capabilities`. The username comes from the token only.
+
+**Isolation.** Each user's collections are physically separate. Shared collections,
+declared by the operator, are readable by every user of the tenant and writable by
+their editors.
+
+**Versions.** `/v2` is current. `/v1` is deprecated and kept for compatibility.
+Errors on `/v2` are RFC 9457 `application/problem+json` with a stable `code`.
+
+
+<div
+  style={{"marginBottom":"2rem"}}
+>
+  <Heading
+    id={"authentication"}
+    as={"h2"}
+    className={"openapi-tabs__heading"}
+    children={"Authentication"}
+  >
+  </Heading><SchemaTabs
+    className={"openapi-tabs__security-schemes"}
+  >
+    <TabItem
+      label={"API Key: X-Tapis-Token"}
+      value={"X-Tapis-Token"}
+    >
+      
+      
+      
+      
+      <div>
+        <table>
+          <tbody>
+            <tr>
+              <th>
+                Security Scheme Type:
+              </th><td>
+                apiKey
+              </td>
+            </tr><tr>
+              <th>
+                Header parameter name:
+              </th><td>
+                X-Tapis-Token
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </TabItem>
+  </SchemaTabs>
+</div>
+      

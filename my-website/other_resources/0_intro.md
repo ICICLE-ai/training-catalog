@@ -16,6 +16,14 @@ Below you’ll find links to additional ICICLE resources—access portals, docum
     Link to Component Catalog
   </a>
 
+## Eureka
+
+- Eureka runs open-weight models on Lean theorem-proving tasks in a sandbox, with Lean Beam for interactive proof development and Comparator to verify candidate proofs.
+
+  <a href="https://by-eureka.org/" target="_blank" rel="noopener noreferrer">
+    Eureka project site
+  </a>
+
 ## Event Engine v0.2.0 
 - The Event Engine is a framework for edge simulators and for writing event-based applications in Rust. The Event Engine utilizes a plugin architecture so that they can be written in multiple languages.
   

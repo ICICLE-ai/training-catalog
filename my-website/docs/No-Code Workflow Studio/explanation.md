@@ -50,7 +50,7 @@ before a single job is submitted.
 | **Training** | Model Training, Publish to PATRA |
 | **Inference** | Model Inference, YOLO Inference, Object Detection, Image Classifier, Zero-Shot Annotation, Few-Shot Annotation, Smart Labeler |
 | **Visualization** | Visualization, Heatmap Generation, Class Histogram, Geospatial Map Viewer |
-| **Post-processing** | Geospatial (GeoPackage), Custom Shapefile, Flight Plan Generator, Mission Export Adapter, Annotation Format Adapter |
+| **Post-processing** | Geospatial (GeoPackage), Camera Estimation, Custom Shapefile, Flight Plan Generator, Mission Export Adapter, Annotation Format Adapter |
 | **Data Sinks** | Write Image Directory, Write Model, Write Results (JSON), Write CSV, Write Shapefile, Write Heatmap |
 
 Sources have outputs but no inputs; sinks have inputs but no outputs. Empty
@@ -69,31 +69,39 @@ than a log view.
 
 Tapis normally **copies** every input into a job's folder before the job starts.
 For a large image folder that copy can take longer than the job itself, even when
-the data already sits on the machine the job runs on. So the Studio only copies
-when it has to:
+the data already sits on the machine the job runs on.
+
+**File staging** (in [Run defaults](./tutorials.md#set-your-run-defaults-once), or under
+**Storage & archive** in the Run workflow drawer) decides what happens:
+
+- **Off (default):** the Studio only copies when it has to, as shown below. This
+  needs Apptainer/Singularity on the compute nodes, as on the OSC systems.
+- **On:** every input is copied by Tapis. This works on any system. Turn it on if
+  a step can't see its input inside the job. A container image found in your
+  **Containers dir** is copied from there instead of being downloaded from its
+  link.
 
 ```mermaid
 flowchart TD
     A[Step input<br/>tapis://system/path] --> B{Same filesystem<br/>as the job's system?}
     B -- No --> C[Copied in by Tapis<br/>STAGING_INPUTS]
     B -- Yes --> D{Container image<br/>.sif input?}
-    D -- Yes, and found in<br/>Containers dir --> E[Use the copy in<br/>Containers dir]
     D -- No --> F[Mounted read-only<br/>into the container]
-    E --> F
-    D -- Yes, not found --> C
+    D -- Yes --> C
 ```
 
 
 - **Same filesystem.** An input on the job's own system is mounted read-only
   into the container (`--bind host-path:container-path:ro`). The OSC systems
-  `pitzer-tapis`, `cardinal-tapis` and `ascend-tapis` share `/fs/ess` and
+  `pitzer-tapis`, `pitzer-tapis-static`, `cardinal-tapis` and `ascend-tapis` share `/fs/ess` and
   `/fs/scratch`, so data on any of them is mounted on the others too.
 - **Different filesystem.** Data on another site, or behind an `https://` link,
   is still copied in as before.
 - **Container images.** Training, inference and preprocessing ship their
-  container as a `.sif` input. If your **Containers dir** has a file with the same
-  name (case, `-` and `_` ignored), that copy is mounted instead of downloading
-  the image every run.
+  container as a `.sif` input. The container runs from that file, so it is
+  always copied into the job. If your **Containers dir** has a file with the same
+  name (case, `-` and `_` ignored), it's copied from there instead of being
+  downloaded from its link.
 - **When in doubt, copy.** If the Studio can't confirm a mount will work (a
   Docker-based app, a missing source, a Tapis error), the input is copied as
   before. Mounting never makes a job fail.
@@ -103,8 +111,15 @@ input copied by adding `"bind": false` to it in the step's `step.json`, for a to
 that writes into its own input folder.
 
 **Keep outputs with a sink.** Jobs no longer archive their outputs to a second
-location. A step's outputs stay in its job folder under your work dir, where the
-next step reads them. Scratch space is purged on a schedule, so **wire any output
+location. Each job runs inside its run's folder, and its outputs stay there,
+where the next step reads them:
+
+```
+<work dir>/wf_runs/<run_id>/<step_type>/<node_id>/<job id>/
+    output/  tapisjob.out  tapisjob.sh  (inputs, when staged)
+```
+
+Every attempt at a step (a resume, a redo) gets its own `<job id>` folder. Scratch space is purged on a schedule, so **wire any output
 you want to keep into a sink node** (e.g. **💾 Write Results (JSON)**). An app
 whose own Tapis definition sets an archive system still archives there.
 

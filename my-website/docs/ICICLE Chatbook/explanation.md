@@ -5,7 +5,7 @@ tags:
 title: "ICICLE Chatbook: Explanation"
 sidebar_label: "Explanation"
 pagination_label: "Explanation"
-description: "Explanation for ICICLE Chatbook. An interactive marimo notebook that turns the ICICLE AI Tapis services into a hands-on RAG (retrieval-augmented generation)…"
+description: "Explanation for ICICLE Chatbook. An interactive marimo app with two modes, switched by tabs at the top of the page:"
 ---
 # Explanation
 
@@ -15,8 +15,8 @@ The notebook is a thin client over three ICICLE Tapis services, glued together b
 
 | Step | Service | Endpoint | What happens |
 | --- | --- | --- | --- |
-| **1. Embed** | `icicleaiembedserver` | `POST /v1/embed` | Text → 1024-dim normalized vector (Qwen3-Embedding via `llama-cpp-python`). |
-| **2. Store / retrieve** | `icicleaivecserver` | `POST /v1/embeddings`, `POST /v1/retrieve`, `POST /v1/rerank`, `GET`/`DELETE /v1/collections` | FastAPI + Qdrant; private per-user collections, cosine search, and MMR / cosine-rescore / cross-encoder reranking. |
+| **1. Embed** | `icicleaiembedserver` | `POST /v1/embed` | Text → normalized vector (EmbeddingGemma 2, 768-dim, on onnxruntime; `GET /v1/model` reports the live model). |
+| **2. Store / retrieve** | `icicleaivecserver` | RAG Lab: `POST /v1/embeddings`, `POST /v1/retrieve`, `POST /v1/rerank`, `GET`/`DELETE /v1/collections`. ICICLE Chat: `GET /v2/collections?scope=shared`, `POST /v2/search` | FastAPI + Qdrant; private per-user collections, shared collections, cosine/hybrid search, and MMR / cosine-rescore / cross-encoder reranking. |
 | **3. Chat** | `litellm` | `POST /v1/chat/completions` | OpenAI-compatible proxy on the `tacc` tenant. Generates the answer, and runs the G-Eval judge. |
 
 Every request carries the same `X-Tapis-Token` (sent as both header and cookie), so authenticating once unlocks the whole pipeline — **including MLflow**, which is a Tapis-gated pod rather than a separate credential.
@@ -35,7 +35,8 @@ marimo gives a reactive, code-first notebook with first-class UI widgets (`mo.ui
 - **Reranking is a shortlist, not a second search.** The service retrieves `max(20, 5 × top-K)` candidates once and reorders them. That is enough headroom for reranking to change the answer, and small enough that the cross-encoder — one model pass per candidate — stays quick on CPU.
 - **The chat is scoped to a collection you pick, not to this session's ingest.** Collections persist on the vector service, so a returning user picks one and starts asking. Each answer records the collection and topic it actually searched.
 - **Chats live only in the browser session.** Nothing server-side stores the conversation in this release, which is why the export button sits right under the chat.
-- **Retrieved chunks are echoed under every answer** in a collapsible `<details>` block — the demo prioritizes legibility/auditability over a polished chat surface.
+- **Retrieved chunks are echoed under every answer** in a collapsible **📎 Sources** panel, built from marimo components rather than raw HTML `<details>`, so the markdown inside renders. The demo prioritizes legibility and auditability over a polished chat surface.
+- **Answering runs in a background thread.** A spinner in the cell output would sit above the chat and push the question box down. Instead, progress shows in the answer slot and problems appear as toasts.
 - **The pad batches questions behind a confirmation gate.** It is deliberately not a chat box: questions accumulate while you read, and the send is a two-step action so a stray click can't spend API calls.
 - **The chat surface is hand-rolled rather than `mo.ui.chat`.** That widget owns its history on the frontend with no Python-side injection, so batched questions could never join its conversation. Keeping history in `mo.state` gives one shared conversation, makes the Study mode switch a free re-render, and allows multi-turn memory.
 - **Answer evaluation is experimental and follows the G-Eval baseline.** The judge uses the structure from the G-Eval paper: a task introduction, the scoring criteria, evaluation steps the judge writes itself, then a score. The evaluation steps depend only on the criteria, so they are generated once per session and reused, as in the paper. G-Eval also weights each score by the probability of the score token. The notebook does this when the model returns token probabilities (`logprobs`), giving scores such as `4.28`, and otherwise uses the whole-number score the judge wrote. The `geval_mode` tag records which method was used. The evaluation can be customized: the judge model is set with `ICICLE_JUDGE_MODEL` or in the app, and the criteria for each dimension are defined in `GEVAL_DIMENSIONS` in the notebook.
@@ -51,6 +52,7 @@ icicle-chatbook/
 ├── assets/                  # Images referenced by the notebook (logo, screenshot)
 ├── notebooks/
 │   └── rag_chat_marimo.py   # The marimo notebook
+├── .env.example             # Every configuration key (copy to .env; .env is git-ignored)
 ├── pyproject.toml           # uv-managed project metadata + deps
 ├── uv.lock                  # Pinned dependency lockfile
 └── README.md

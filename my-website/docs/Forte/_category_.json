@@ -2,6 +2,6 @@
   "label": "Forte",
   "link": {
     "type": "generated-index",
-    "description": "The Forte library provides robust out-of-distribution (OOD) detection capabilities through the ForteOODDetector class."
+    "description": "Forte API detects out-of-distribution images using feature embeddings and representation typicality. The detector can be fit on in-distribution examples alone."
   }
 }

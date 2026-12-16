@@ -1,0 +1,64 @@
+---
+id: list-models-v-2-models-get
+title: "List Models"
+description: "List Models"
+sidebar_label: "List Models"
+hide_title: true
+hide_table_of_contents: true
+api: eJztV1Fv2jAQ/itWnopEgdLuBa2ToNCt2jqqQvdSVdQkB3GX2KntpGWM/747J9AUuiL1DYknEvu+u/P33YXz3LN8arzWrZc12UE/Adm+OPRVnHArxhFUvLuqpxLQ+KrkReC1vEgYO4pVAJEZZc3l0xSsV/U0mERJA+hw7jUbDfoJwPhaJIRH9CD1fTBmkkbsujBGnK+kBWnJnCdJJHwXrv5gCDP3jB9CzOkp0ZSMFXkENX4A36HsLAH0bqwWcpo7NLZIFl+tsBHt93NAFZOa8DRaWSxwhVsXQViIzWYoEbwVZukXiUEX29NxZL2fT26C3nwN3EI5rECSpqBL+LPChoI/SQhG49l7afbJhnVm3gIBhZFapqDhMRWaAt7SaV8SKPm+e/F1SXkW+b9441rzWSlil1jdFs1Rv+76h9NlQdiTtwqpwwOsoMcUnMAfLCDQWunN5RgrlE/hPSovC5PV0f5vOqR1tEu45rHLUM76Ezz4OmRRXa3INMIiKHFy5cBUFkjOR52cEXabGsvDF1YleI/Y6oLlItrqJWd2Hbxq+aWwR5vC3kie2lBp8cfV3l7Z3VT2eFPZc6XHIghA7mXdWVlPNmX9qSw7V6ncd+uuyvrprW4dgM6EDwy/xxlG4jgN7gXeSYFpun0lLc1WzE1ZBr3FgH+3NNnnMzxO/iG+1LNmPV6aCDlRjvlljHiMg+SyQn41WfvqwluPMoBochgqgzMks/BsGRAqQO6YyZE1do9h7pkwbOPm0WKJwoGXIf3FJvMjAbRi2f2YGxilOjoNrU1Mq17/TIG+kLcaG4bAXOpMp9IwIQ+x6ujWwZ6EDZmS8hk3rIiBHfQuO73uqNM++9772T2lrQpTGm1KgUtZucxBr+M0xMpCpcbaOLrQcbBNJmKaokYsE5y1b4bfRlfXvUFvyA6kksD+MiUCv+IYOHIMBJBo8GniriGVGMTkNDZqx7WGK2s8Ycxdm0kew4aOr9hf1SYxX08iLiT5QMpcFzqN6c5H+ucOsISIQ1qez4nfGx0tFrSMQ7bGe8UtPmZcC/clwDd0FwIP8EJCzfEb0MRr4+0uoSrKeJS6C8H6R4LaZFVxX3tDrNB/l1ruCg==
+sidebar_class_name: "get api-method"
+info_path: api/ICICLE Embedding Service/v2/embed-service-v-2-api
+custom_edit_url: null
+tags: [API, CI4AI, AI4CI, Software, Release 2026-05, Release 2026-09, Release 2026-12]
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"List Models"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/v2/models"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+List Models
+
+<ParamsDetails
+  parameters={undefined}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  title={"Body"}
+  body={undefined}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  id={undefined}
+  label={undefined}
+  responses={{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"properties":{"object":{"type":"string","const":"list","title":"Object","default":"list"},"data":{"items":{"properties":{"id":{"type":"string","title":"Id"},"object":{"type":"string","const":"model","title":"Object","default":"model"},"created":{"type":"integer","title":"Created"},"owned_by":{"type":"string","title":"Owned By"}},"type":"object","required":["id","created","owned_by"],"title":"ModelObject"},"type":"array","title":"Data"}},"type":"object","required":["data"],"title":"ModelList"}}}},"400":{"description":"Bad Request","content":{"application/json":{"schema":{"properties":{"error":{"properties":{"message":{"type":"string","title":"Message"},"type":{"type":"string","title":"Type"},"param":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Param"},"code":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Code"}},"type":"object","required":["message","type"],"title":"ErrorDetail"}},"type":"object","required":["error"],"title":"ErrorResponse"}}}},"401":{"description":"Unauthorized","content":{"application/json":{"schema":{"properties":{"error":{"properties":{"message":{"type":"string","title":"Message"},"type":{"type":"string","title":"Type"},"param":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Param"},"code":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Code"}},"type":"object","required":["message","type"],"title":"ErrorDetail"}},"type":"object","required":["error"],"title":"ErrorResponse"}}}},"403":{"description":"Forbidden","content":{"application/json":{"schema":{"properties":{"error":{"properties":{"message":{"type":"string","title":"Message"},"type":{"type":"string","title":"Type"},"param":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Param"},"code":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Code"}},"type":"object","required":["message","type"],"title":"ErrorDetail"}},"type":"object","required":["error"],"title":"ErrorResponse"}}}},"404":{"description":"Not Found","content":{"application/json":{"schema":{"properties":{"error":{"properties":{"message":{"type":"string","title":"Message"},"type":{"type":"string","title":"Type"},"param":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Param"},"code":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Code"}},"type":"object","required":["message","type"],"title":"ErrorDetail"}},"type":"object","required":["error"],"title":"ErrorResponse"}}}},"503":{"description":"Service Unavailable","content":{"application/json":{"schema":{"properties":{"error":{"properties":{"message":{"type":"string","title":"Message"},"type":{"type":"string","title":"Type"},"param":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Param"},"code":{"anyOf":[{"type":"string"},{"type":"null"}],"title":"Code"}},"type":"object","required":["message","type"],"title":"ErrorDetail"}},"type":"object","required":["error"],"title":"ErrorResponse"}}}}}}
+>
+  
+</StatusCodes>
+
+
+      

@@ -6,13 +6,13 @@ tags:
 title: "Smart Labeling Service for Object Detection: Explanation"
 sidebar_label: "Explanation"
 pagination_label: "Explanation"
-description: "Explanation for Smart Labeling Service for Object Detection. A 7-step HPC-backed pipeline for few-shot object detection — from interactive image annotation…"
+description: "Explanation for Smart Labeling Service for Object Detection. An HPC-backed pipeline for object detection with two workflows: the 7-step Class supports…"
 ---
 # Explanation
 
 ### Pipeline Architecture
 
-Smart Labeler is structured as a linear 7-step pipeline where each step produces outputs consumed by the next. The pipeline state is persisted in a PostgreSQL database and files are stored on Tapis-connected HPC filesystems, so work is never lost between sessions.
+The **Class supports** detection workflow is a linear seven-step pipeline. **ProtoRCD** uses a separate workflow: configure proposal and embedding jobs, label triage batches, then review or export. Pipeline state is persisted in a PostgreSQL database, and files are stored on Tapis-connected HPC filesystems.
 
 ```
 Step 1: Annotate          → ground-truth bounding boxes (COCO JSON)
@@ -22,6 +22,10 @@ Step 4: Detection Config  → detection job configuration snapshot
 Step 5: Proposals         → raw object proposals + optimal objectness threshold
 Step 6: Classification    → maps proposals to class supports, submits job
 Step 7: Results           → final labeled detections, ready to export
+
+ProtoRCD: Configure jobs   → proposals and model embeddings on HPC
+         Human in the loop → calibration, triage batches, spot-checks
+         Review            → annotator review or COCO export
 ```
 
 ### Few-Shot Detection Approach
@@ -37,7 +41,9 @@ This makes the pipeline domain-agnostic: the same workflow applies to wildlife c
 
 ### Tapis Integration
 
-All compute-intensive steps run as **Tapis v3 batch jobs** on HPC clusters. Smart Labeler handles:
+ProtoRCD supports two ways to run its HPC jobs. **Submit with Tapis** sends the configured job to the HPC system selected in the Tapis-connected service. **Run it yourself** generates commands and scripts for you to run on the target system’s login node. In both cases, select an HPC system and use a Slurm account you are authorized to use there. The job forms also expose HPC resource settings such as nodes, cores, memory, and run time.
+
+For Tapis-submitted workflows, Smart Labeler handles:
 
 - Job definition and submission via the Tapis API
 - Real-time status polling surfaced in the pipeline status bar

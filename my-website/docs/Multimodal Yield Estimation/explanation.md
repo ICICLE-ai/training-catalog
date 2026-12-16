@@ -38,8 +38,8 @@ image_age:  0 0 0 0 0 1 0 0 1 0  1  0  1  2  0  0  1  2  3  4  5  6
 
 ## Multi-Temporal Yield Estimation
 
-- Each week after planting is represented by a Qwen3 embedding of that week's caption and a DINOv3 embedding of the most recent UAS image, concatenated with a has-image flag and the image age.
-- The model reads tokens for weeks `0 … cutoff−1`. A projection layer maps each token to 64 dimensions, then a week signal, a learned position embedding and a cutoff (horizon) embedding are added.
+- Each week after planting is represented by Qwen3 embeddings of that week's 38 caption feature phrases and a DINOv3 embedding of the most recent UAS image, concatenated with a has-image flag and the image age.
+- The model reads tokens for weeks `0 … cutoff−1`. Each text feature embedding is first projected by a shared layer (1024 → 512), and normalized inputs are clipped to ±5. A projection layer then maps each token to 64 dimensions, then a week signal, a learned position embedding and a cutoff (horizon) embedding are added.
 - A 2-layer causal transformer encoder (4 heads) processes the sequence. The causal mask and forward-fill mean that no week sees later captions or images.
 - The last token, together with the horizon embedding, goes to a small regression head.
 - During training, the loss is averaged over all cutoffs (4, 8, 12, 16, 20, 22) for each batch, so one checkpoint serves every cutoff.
@@ -62,6 +62,7 @@ configuration_multimodal.py        HF config class (loaded by trust_remote_code)
 modeling_multimodal.py             HF model class (loaded by trust_remote_code)
 multimodal_concat_tf.py            temporal transformer module (loaded by trust_remote_code)
 train_args.json                    arguments used to train the released checkpoint
+metrics.json                       validation metrics of the released checkpoint
 hf/                                same model code, imported by the local scripts
 data/embeddings.py                 Qwen3 / DINOv3 embedding and input building
 data/multimodal_dataset.py         weekly image placement, dataset, split, normalization
@@ -79,7 +80,7 @@ LICENSE
 
 - **Split**: by field. One `farm_field` is held out (`--test_field`, default: the last field in alphabetical order) and its plots are split 50/50 into validation and test; all other fields are used for training.
 - **Loss**: MSE on standardized yield, averaged over all training cutoffs for each batch.
-- **Defaults**: AdamW, lr 3e-4, weight decay 1e-2, batch size 16, up to 300 epochs, early stopping on mean validation RMSE with patience 30.
+- **Defaults**: AdamW, lr 3e-4, weight decay 0.1, dropout 0.4, input dropout 0.5, feed-forward size 64, shared text feature projection 1024 → 512, d_model 64, batch size 16, up to 300 epochs, early stopping on mean validation RMSE with patience 30.
 - **Checkpoint**: the epoch with the best validation RMSE is saved in Hugging Face format to `--out_dir`.
 
 ## Evaluation
