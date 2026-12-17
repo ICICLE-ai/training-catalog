@@ -21,7 +21,7 @@ A browser-based geospatial data discovery and collection interface for selecting
 ## References
 
 - [Tapis Jobs API](https://tapis-project.github.io/live-docs/?service=Jobs) — HPC job submission and monitoring.
-- [GeoHarmonizer](https://github.com/OSU-SAI-Lab/geoharmonizer) — backend collection and harmonization workflows.
+- GeoHarmonizer — backend collection and harmonization workflows.
 - [Earth Data Hub UI](https://github.com/ICICLE-ai/geoharmonizer-ui) — frontend application.
 
 ## Acknowledgements

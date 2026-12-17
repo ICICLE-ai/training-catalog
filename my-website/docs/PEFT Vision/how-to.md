@@ -35,7 +35,7 @@ If you want to run hyper-parameter tuning on datasets, you can find details [her
 ### Evaluate robustness of PEFT methods to domain shift  
 We use the CLIP ViT-B/16 model and add an FC layer as the prediction head with zero-initialized bias and initialize weights using the class label text embedded by the text encoder. Subsequently, we discard the text encoder and apply PEFT methods to the visual encoder, fine-tuning only the PEFT modules and the head.
 
-The code to generate the prediction head for CLIP can be found at [build_clip_zs_classifier.py](experiment/build_clip_zs_classifier.py).  
+The code to generate the prediction head for CLIP can be found at [build_clip_zs_classifier.py](https://github.com/ICICLE-ai/PEFT_Vision/blob/main/experiment/build_clip_zs_classifier.py).  
 
 **Fine-tuning the CLIP on downstream data.** 
 

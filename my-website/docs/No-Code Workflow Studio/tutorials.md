@@ -84,8 +84,6 @@ touches files or submits jobs works until you are (see
    - Saving **warns** (but lets you proceed with *Save Anyway*) when a node's
      output isn't wired to a sink — those results won't be written anywhere.
 
-   <img width="1918" height="1026" alt="Screenshot 2026-08-14 200222" src="https://github.com/user-attachments/assets/ac2a3415-4d87-4b43-93e1-0f76409648cf" />
-
 
 Reopening a template from **Templates → Edit Template** puts you back on the
 canvas with its title showing `name vN`. Saving again creates a **new version**

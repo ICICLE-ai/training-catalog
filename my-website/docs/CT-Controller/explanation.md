@@ -50,7 +50,7 @@ The Application Controller handles the setup, running, shutting down, and cleani
 
 ## Configuration File
 
-The path to the configuration file is specified through the environment variable `CT_CONTROLLER_CONFIG_PATH`. When running in simulation mode, `ctcontroller` expects this file to be a YAML file. [sample_config.yml](sample_config.yml) is a sample config file. Configuration files can be used to specify target host nodes to be provisioned, service account credentials, and authorized users.
+The path to the configuration file is specified through the environment variable `CT_CONTROLLER_CONFIG_PATH`. When running in simulation mode, `ctcontroller` expects this file to be a YAML file. [sample_config.yml](https://github.com/ICICLE-ai/ct-controller/blob/main/sample_config.yml) is a sample config file. Configuration files can be used to specify target host nodes to be provisioned, service account credentials, and authorized users.
 
 The configuration file consists of three parts: 
 1. A description of the systems that can be accessed. Each system is given a unique identifier and contains the following attributes:

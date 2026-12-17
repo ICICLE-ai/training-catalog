@@ -40,4 +40,4 @@ Chat history is not saved by the app (download it to keep it), and documents add
 
 ## Issue reporting
 
-File bugs, ideas, or questions on the [GitHub issues page](https://github.com/thevyasamit/icicle-chatbook/issues).
+File bugs, ideas, or questions on the [GitHub issues page](https://github.com/ICICLE-ai/icicle-chatbook/issues).

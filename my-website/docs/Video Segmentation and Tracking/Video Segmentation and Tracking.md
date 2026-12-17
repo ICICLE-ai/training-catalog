@@ -32,4 +32,4 @@ Segment objects in a video by annotating a few keyframes, then track every objec
 
 ## Issue reporting
 
-Please open an issue at [github.com/OSU-SAI-Lab/smart-labeler/issues](https://github.com/OSU-SAI-Lab/smart-labeler/issues) with a description of the problem, steps to reproduce, the service address shown in the status bar, and the tracking job id if a job failed.
+Please open an issue at [github.com/ICICLE-ai/smart_labeler/issues](https://github.com/ICICLE-ai/smart_labeler/issues) with a description of the problem, steps to reproduce, the service address shown in the status bar, and the tracking job id if a job failed.

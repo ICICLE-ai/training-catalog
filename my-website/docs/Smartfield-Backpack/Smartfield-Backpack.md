@@ -19,7 +19,7 @@ A field-deployable multimodal data infrastructure that integrates autonomous sen
 
 ### Key Resources
 - **Demo Video**: [System Operations and Autonomous Pipeline Execution](https://buckeyemailosu-my.sharepoint.com/:v:/g/personal/patil_343_buckeyemail_osu_edu/IQBnJR_YInoXRbbbfIbrRYj_AV5D1jZoJDbXNOzmpaFvDzY)
-- **Parrot Olympe SDK**: [Drone Control Framework](https://github.com/KevynAngueira/SoftwarePilothttps://github.com/KevynAngueira/SoftwarePilot)
+- **Parrot Olympe SDK**: [Drone Control Framework](https://github.com/KevynAngueira/SoftwarePilot)
 - **Docker Documentation**: [Container Deployment Guide](https://docs.docker.com/)
 - **MQTT Protocol**: [IoT Messaging Standard](https://mqtt.org/)
 
