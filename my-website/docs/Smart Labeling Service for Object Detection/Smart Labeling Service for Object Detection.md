@@ -46,4 +46,4 @@ An HPC-backed pipeline for object detection with two workflows: the 7-step **Cla
 
 ## Issue reporting
 
-Please open an issue at [github.com/OSU-SAI-Lab/smart-labeler/issues](https://github.com/OSU-SAI-Lab/smart-labeler/issues) with a description of the problem, steps to reproduce, and any relevant logs from the Tapis job status bar.
+Please open an issue at [github.com/ICICLE-ai/smart_labeler/issues](https://github.com/ICICLE-ai/smart_labeler/issues) with a description of the problem, steps to reproduce, and any relevant logs from the Tapis job status bar.

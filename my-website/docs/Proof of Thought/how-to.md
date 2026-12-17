@@ -225,7 +225,7 @@ Available techniques:
 - **Decomposed Prompting**: Breaking complex questions into sub-questions
 - **Least-to-Most Prompting**: Progressive problem solving from simple to complex
 
-See [POSTPROCESSORS.md](https://github.com/ICICLE-ai/proofofthought/blob/main/POSTPROCESSORS.md) for complete documentation and usage examples.
+See [docs/postprocessors.md](https://github.com/ICICLE-ai/proofofthought/blob/main/docs/postprocessors.md) for complete documentation and usage examples.
 
 ## Architecture
 

@@ -275,7 +275,7 @@ description: "Tutorial for Harvest. Harvest is a tool designed to allow multiple
 
 ### Object Detection Pipeline
 
-For detailed instructions on the Object Detection Pipeline, please refer to [Object-detection-readme.md](https://github.com/ICICLE-ai/harvest-webservers/blob/main/Object-detection-readme.md).
+For detailed instructions on the Object Detection Pipeline, please refer to `Object-detection-readme.md` in the harvest-webservers repository.
 
 Demo Link - You can access the demo of Harvest at the following link: [Demo](https://www.youtube.com/watch?v=RlM7ZrZvJqM)
 

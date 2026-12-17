@@ -59,7 +59,7 @@ Each compaction saves its history, proof snapshot and summary under the attempt 
 ## Setup
 
 You need Linux, Docker, Rust 1.91+, Python 3.10+, and Lean (installed with elan).
-Clone with `--recurse-submodules`, then set up the [Beam pool](https://github.com/ICICLE-ai/eureka/blob/main/harness/deploy/README.md) and [Comparator](https://github.com/ICICLE-ai/eureka/blob/main/comparator/README.md).
+Clone with `--recurse-submodules`, then set up the [Beam pool](https://github.com/ICICLE-ai/eureka/blob/main/harness/deploy/README.md) and Comparator.
 Comparator also needs `landrun` and a working systemd user session.
 
 Build Comparator and the harness from the repository root:

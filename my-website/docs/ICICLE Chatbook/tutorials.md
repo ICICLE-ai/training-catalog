@@ -24,7 +24,7 @@ This tutorial walks a first-time user from a clean checkout to chatting with the
 
 1. **Clone and enter the repo.**
    ```bash
-   git clone https://github.com/thevyasamit/icicle-chatbook.git
+   git clone https://github.com/ICICLE-ai/icicle-chatbook.git
    cd icicle-chatbook
    ```
 2. **Sync the environment.** `uv` reads `pyproject.toml` + `uv.lock` and creates `.venv/` with `marimo` and `requests` pinned.

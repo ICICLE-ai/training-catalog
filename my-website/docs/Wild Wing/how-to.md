@@ -41,7 +41,7 @@ description: "How-To Guides for Wild Wing. An open-source, autonomous and afford
 
 **Steps:**
 1. Navigate to mission folder: `/missions/mission_record_YYYYMMDD_HHMMSS/`
-2. Use the provided [data analysis notebook](data_analysis.ipynb) for telemetry analysis
+2. Use the provided [data analysis notebook](https://github.com/jennamk14/wildwing-icicle/blob/main/data_analysis.ipynb) for telemetry analysis
 3. For behavior labeling, process video files with [KABR tools](https://github.com/Imageomics/kabr-tools)
 4. Cross-reference YOLO detection outputs with video timestamps
 

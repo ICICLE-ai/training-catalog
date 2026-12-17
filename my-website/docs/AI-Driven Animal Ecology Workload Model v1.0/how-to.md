@@ -12,7 +12,7 @@ description: "How-To Guides for AI-Driven Animal Ecology Workload Model v1.0. Th
 
 ## Step 1: Extract arrival rates from real ADAE Studies
 
-We provide links to the raw data linked below. Alternatively, you have use the cleaned data provided in the [data](/data) directory and skip to Step 2.
+We provide links to the raw data linked below. Alternatively, you have use the cleaned data provided in the [data](https://github.com/jennamk14/adae_model/tree/master/data) directory and skip to Step 2.
 
 
 ### Camera trap dataset from LILA BC
